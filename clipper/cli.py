@@ -1,0 +1,120 @@
+from __future__ import annotations
+import argparse
+import json
+import sys
+import tempfile
+from pathlib import Path
+from . import config, fetch, chunks, scoring, render, output, report, rankers, probe
+
+
+def _weights(s):
+    return {k: float(v) for k, v in (p.split("=") for p in s.split(","))} if s else None
+
+
+def _analyze(src, cfg, args, meta_extra=None):
+    feats, info = chunks.compute(src, cfg["work_dir"], float(args.chunk_minutes or cfg["chunk_minutes"]) * 60,
+                                 vid=(meta_extra or {}).get("id"), progress=lambda m: print(f"[analyze] {m}"))
+    extra = max(0, int(cfg["ranker"]["candidates"]) - args.top) if args.ai_rank else 0
+    clips, curves = scoring.build_clips(feats, args.top, args.min, args.max, cfg["min_gap"], _weights(args.weights), extra)
+    meta = {"source": str(src), "duration": info["duration"], **(meta_extra or {})}
+    return clips, curves, meta
+
+
+def _args(p):
+    p.add_argument("--top", type=int); p.add_argument("--min", type=float); p.add_argument("--max", type=float)
+    p.add_argument("--layout", choices=["blur", "crop", "smart"]); p.add_argument("--out")
+    p.add_argument("--ai-rank", nargs="?", const="gemini", choices=["gemini", "nvidia"])
+    p.add_argument("--cookies-from-browser"); p.add_argument("--chunk-minutes", type=float)
+    p.add_argument("--weights"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
+
+
+def _fill(args, cfg):
+    for k, ck in (("top", "top"), ("min", "min_len"), ("max", "max_len"), ("layout", "layout"), ("out", "output_dir"),
+                  ("cookies_from_browser", "cookies_from_browser")):
+        if getattr(args, k, None) in (None, ""):
+            setattr(args, k, cfg[ck])
+    args.cpu_encode = args.cpu_encode or cfg["cpu_encode"]
+    if not args.ai_rank and cfg["ranker"]["provider"]:
+        args.ai_rank = cfg["ranker"]["provider"]
+
+
+def _render_all(clips, get_source, folder, args, cfg):
+    Path(cfg["work_dir"]).mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(dir=cfg["work_dir"], prefix="render_"))
+    for i, c in enumerate(clips, 1):
+        print(f"[render] {i}/{len(clips)}")
+        src, off = get_source(c, i)
+        local = tmp / f"{i:02d}.mp4"
+        render.render(src, local, off, c["end"] - c["start"], args.layout, args.cpu_encode)
+        score = c.get("final_score", c["signal_score"])
+        c["file"] = output.deliver(local, folder, output.clip_name(i, score, (c.get("ai") or {}).get("description", ""))).name
+
+
+def cmd_analyze(a):
+    cfg = config.load(a.config); _fill(a, cfg)
+    clips, curves, meta = _analyze(a.input, cfg, a)
+    base = Path(a.input).with_suffix("")
+    report.write_scores(f"{base}.scores.json", meta, curves, clips)
+    report.timeline_png(f"{base}.timeline.png", curves, clips)
+    print(f"[done] {len(clips)} candidate clips -> {base}.scores.json")
+
+
+def cmd_cut(a):
+    cfg = config.load(a.config); _fill(a, cfg)
+    d = json.loads(Path(a.from_scores).read_text())
+    clips = d["clips"][:a.top]
+    folder = output.run_folder(a.out, Path(a.input).stem)
+    _render_all(clips, lambda c, i: (a.input, c["start"]), folder, a, cfg)
+    report.write_report(folder / "report.json", d["meta"], clips)
+    print(f"[done] {folder}")
+
+
+def cmd_run(a):
+    cfg = config.load(a.config); _fill(a, cfg)
+    work = Path(cfg["work_dir"])
+    meta_extra = {}
+    if fetch.is_url(a.target):
+        print("[fetch] downloading")
+        src, m = fetch.download_scoring(a.target, work / "dl", a.cookies_from_browser, lambda s: print(f"[fetch] {s}"))
+        meta_extra = {**m, "url": a.target}
+        title = m["title"]
+    else:
+        src, title = a.target, Path(a.target).stem
+        meta_extra = {"id": chunks.video_id(src)}
+    clips, curves, meta = _analyze(src, cfg, a, meta_extra)
+    if a.ai_rank:
+        try:
+            r = rankers.make(a.ai_rank, cfg["ranker"])
+            clips = rankers.apply(clips, r, src, cfg["ranker"]["delay_s"])
+        except Exception as e:          # the tool must still finish without AI
+            print(f"[rank] skipped: {e}")
+    clips = clips[:a.top]
+    folder = output.run_folder(a.out, title)
+
+    def source(c, i):
+        if not fetch.is_url(a.target):
+            return src, c["start"]
+        return fetch.download_section(a.target, c["start"], c["end"], work / "sections" / f"{meta_extra['id']}_{i:02d}",
+                                      a.cookies_from_browser)
+    _render_all(clips, source, folder, a, cfg)
+    report.write_report(folder / "report.json", meta, clips)
+    report.timeline_png(folder / "timeline.png", curves, clips)
+    print(f"[done] {len(clips)} clips -> {folder}")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser("clipper", description="Gameplay highlight clipper")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("analyze"); a.add_argument("input"); _args(a); a.set_defaults(f=cmd_analyze)
+    c = sub.add_parser("cut"); c.add_argument("input"); c.add_argument("--from-scores", required=True); _args(c); c.set_defaults(f=cmd_cut)
+    r = sub.add_parser("run"); r.add_argument("target", metavar="URL_OR_FILE"); _args(r); r.set_defaults(f=cmd_run)
+    args = p.parse_args(argv)
+    try:
+        args.f(args)
+    except (RuntimeError, FileNotFoundError) as e:
+        print(f"error: {e}", file=sys.stderr); return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

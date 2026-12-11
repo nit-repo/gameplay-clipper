@@ -1,0 +1,44 @@
+"""clipper.toml loading with defaults."""
+from __future__ import annotations
+import copy
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # py3.10
+    import tomli as tomllib
+
+DEFAULTS = {
+    "output_dir": "clips_out",
+    "work_dir": "work",
+    "top": 5,
+    "min_len": 15.0,
+    "max_len": 45.0,
+    "min_gap": 20.0,
+    "layout": "blur",
+    "chunk_minutes": 10.0,
+    "cpu_encode": False,
+    "cookies_from_browser": "",
+    "weights": {"video": 0.6, "audio": 0.4},
+    "ranker": {"provider": "", "candidates": 15, "gemini_model": "gemini-flash-lite-latest",
+               "nvidia_model": "meta/llama-3.2-11b-vision-instruct", "delay_s": 4.0},
+}
+
+
+def _merge(a: dict, b: dict) -> dict:
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(a.get(k), dict):
+            _merge(a[k], v)
+        else:
+            a[k] = v
+    return a
+
+
+def load(path: str | None = None) -> dict:
+    cfg = copy.deepcopy(DEFAULTS)
+    for p in ([Path(path)] if path else [Path("clipper.toml"), Path.home() / ".clipper.toml"]):
+        if p.is_file():
+            with open(p, "rb") as f:
+                _merge(cfg, tomllib.load(f))
+            break
+    return cfg

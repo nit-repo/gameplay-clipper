@@ -1,0 +1,20 @@
+# Copy to clipper.toml and edit.
+output_dir = "G:/My Drive/Clips"   # folder synced by Google Drive / Dropbox
+work_dir = "work"
+top = 5
+min_len = 15
+max_len = 45
+layout = "blur"                    # blur | crop | smart
+chunk_minutes = 10
+cpu_encode = false
+
+[weights]
+video = 0.6
+audio = 0.4
+
+[ranker]
+provider = ""                      # "", "gemini" or "nvidia"  (CLI: --ai-rank)
+candidates = 15
+gemini_model = "gemini-flash-lite-latest"   # check ai.google.dev for current names
+nvidia_model = "meta/llama-3.2-11b-vision-instruct"
+delay_s = 4.0
