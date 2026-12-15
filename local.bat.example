@@ -4,4 +4,4 @@ set CLIPPER_ALLOWED_ORIGIN=https://gameplay-clipper.vercel.app
 set CLIPPER_OUT=F:\git\clips
 rem Optional: free fixed ngrok domain (dashboard.ngrok.com > Domains). If empty, a Cloudflare quick tunnel is used
 rem and its address changes every start.
-rem set NGROK_DOMAIN=your-name.ngrok-free.app
+set NGROK_DOMAIN=your-name.ngrok-free.app

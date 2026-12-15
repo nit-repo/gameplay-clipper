@@ -26,7 +26,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="clipper backend")
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in ORIGIN.split(",")],
-                   allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+                   allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type", "ngrok-skip-browser-warning"])
 
 JOBS: dict[str, dict] = {}
 LOCK = threading.Lock()

@@ -35,7 +35,7 @@ video{width:100%;aspect-ratio:9/16;background:#000;border-radius:8px}
 const $=id=>document.getElementById(id);
 const S={get api(){return($("api").value||"").replace(/\/+$/,"")},get tok(){return $("tok").value}};
 $("api").value=localStorage.api||"";$("tok").value=localStorage.tok||"";
-const call=(p,o={})=>fetch(S.api+p,{...o,headers:{Authorization:"Bearer "+S.tok,"Content-Type":"application/json"}}).then(async r=>{if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,120));return r.json()});
+const call=(p,o={})=>fetch(S.api+p,{...o,headers:{Authorization:"Bearer "+S.tok,"Content-Type":"application/json","ngrok-skip-browser-warning":"1"}}).then(async r=>{if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,120));return r.json()});
 async function test(){try{await fetch(S.api+"/api/health").then(r=>{if(!r.ok)throw 0});await call("/api/runs");$("dot").className="dot ok";return true}catch(e){$("dot").className="dot";$("status").textContent="Backend unreachable or bad token";return false}}
 $("save").onclick=async()=>{localStorage.api=S.api;localStorage.tok=S.tok;if(await test()){$("status").textContent="Connected";load()}};
 async function load(){const runs=await call("/api/runs");$("runs").innerHTML=runs.map(r=>`<div class="card"><b>${esc(r.title)}</b><div class="meta">${esc(r.run)}</div><div class="grid" style="margin-top:10px">${r.clips.map(c=>`<div><video controls preload="metadata" playsinline src="${S.api}/files/${encodeURIComponent(r.run)}/${encodeURIComponent(c.file)}?token=${encodeURIComponent(S.tok)}"></video><div class="meta">${Math.round(c.score*100)} · ${fmt(c.start)}–${fmt(c.end)} ${esc(c.description)}</div></div>`).join("")}</div></div>`).join("")}
