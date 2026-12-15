@@ -12,10 +12,11 @@ dependencies = ["numpy", "scipy", "opencv-python-headless", "librosa", "yt-dlp",
 [project.optional-dependencies]
 plot = ["matplotlib"]
 ai = ["requests"]
+server = ["fastapi", "uvicorn", "requests"]
 dev = ["pytest", "matplotlib", "requests"]
 
 [project.scripts]
 clipper = "clipper.cli:main"
 
 [tool.setuptools]
-packages = ["clipper", "clipper.rankers"]
+packages = ["clipper", "clipper.rankers", "server"]

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clipper</title>
+<style>
+:root{color-scheme:dark light;--bg:#0f1115;--card:#181b22;--fg:#e8eaf0;--mut:#8b91a1;--acc:#ff6a3d}
+@media(prefers-color-scheme:light){:root{--bg:#f5f6f8;--card:#fff;--fg:#14161b;--mut:#666d7d}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:980px;margin:0 auto;padding:20px}h1{font-size:22px;margin:0 0 16px}
+.card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 4px}
+input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #3a3f4d;background:transparent;color:inherit;font:inherit}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:11px 18px;font:inherit;font-weight:600;cursor:pointer;margin-top:12px}
+button.sec{background:transparent;border:1px solid #3a3f4d;color:inherit}
+#status{font-size:13px;color:var(--mut);margin-top:10px;word-break:break-all}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+video{width:100%;aspect-ratio:9/16;background:#000;border-radius:8px}
+.meta{font-size:12px;color:var(--mut);margin-top:6px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#c33;margin-right:6px}.dot.ok{background:#3c6}
+</style></head><body><main>
+<h1>Gameplay Clipper</h1>
+<div class="card"><b><span id="dot" class="dot"></span>Backend (your PC)</b>
+ <label>Backend URL (tunnel address)</label><input id="api" placeholder="https://xxxx.trycloudflare.com">
+ <label>Access token</label><input id="tok" type="password" autocomplete="off">
+ <button class="sec" id="save">Save &amp; test</button></div>
+<div class="card"><b>New job</b>
+ <label>YouTube URL</label><input id="url" placeholder="https://youtube.com/watch?v=...">
+ <div class="row"><div><label>Clips</label><input id="top" type="number" value="5" min="1" max="20"></div>
+ <div><label>Min s</label><input id="min" type="number" value="15"></div>
+ <div><label>Max s</label><input id="max" type="number" value="45"></div>
+ <div><label>Layout</label><select id="layout"><option>blur</option><option>crop</option><option>smart</option></select></div>
+ <div><label>AI rank</label><select id="ai"><option value="">off</option><option>gemini</option><option>nvidia</option></select></div></div>
+ <button id="go">Start</button><div id="status"></div></div>
+<div id="runs"></div></main>
+<script>
+const $=id=>document.getElementById(id);
+const S={get api(){return($("api").value||"").replace(/\/+$/,"")},get tok(){return $("tok").value}};
+$("api").value=localStorage.api||"";$("tok").value=localStorage.tok||"";
+const call=(p,o={})=>fetch(S.api+p,{...o,headers:{Authorization:"Bearer "+S.tok,"Content-Type":"application/json"}}).then(async r=>{if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,120));return r.json()});
+async function test(){try{await fetch(S.api+"/api/health").then(r=>{if(!r.ok)throw 0});await call("/api/runs");$("dot").className="dot ok";return true}catch(e){$("dot").className="dot";$("status").textContent="Backend unreachable or bad token";return false}}
+$("save").onclick=async()=>{localStorage.api=S.api;localStorage.tok=S.tok;if(await test()){$("status").textContent="Connected";load()}};
+async function load(){const runs=await call("/api/runs");$("runs").innerHTML=runs.map(r=>`<div class="card"><b>${esc(r.title)}</b><div class="meta">${esc(r.run)}</div><div class="grid" style="margin-top:10px">${r.clips.map(c=>`<div><video controls preload="metadata" playsinline src="${S.api}/files/${encodeURIComponent(r.run)}/${encodeURIComponent(c.file)}?token=${encodeURIComponent(S.tok)}"></video><div class="meta">${Math.round(c.score*100)} · ${fmt(c.start)}–${fmt(c.end)} ${esc(c.description)}</div></div>`).join("")}</div></div>`).join("")}
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+$("go").onclick=async()=>{try{const j=await call("/api/jobs",{method:"POST",body:JSON.stringify({url:$("url").value,top:+$("top").value,min_len:+$("min").value,max_len:+$("max").value,layout:$("layout").value,ai_rank:$("ai").value})});poll(j.id)}catch(e){$("status").textContent="Error: "+e.message}};
+async function poll(id){const j=await call("/api/jobs/"+id);$("status").textContent=j.status+" — "+j.stage;if(j.status=="done"){load();return}if(j.status=="failed")return;setTimeout(()=>poll(id),3000)}
+test().then(ok=>ok&&load());
+</script></body></html>

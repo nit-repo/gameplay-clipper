@@ -55,3 +55,19 @@ and Instagram. Check Rockstar's current video policy too.
 
 ## Tests
 `pytest` (synthetic video/audio; no network). The YouTube fetch and real-footage checks are manual.
+
+## Web frontend (Vercel) + your PC as the backend
+`web/` is a static page deployed on Vercel; `server/app.py` runs on your PC and does all the work.
+The browser talks straight to your PC through an HTTPS tunnel, so no video goes through Vercel.
+
+1. PC: `pip install -e .[server]`, then
+   `set CLIPPER_TOKEN=<long random string>` and `set CLIPPER_ALLOWED_ORIGIN=https://<your-app>.vercel.app`
+   and `uvicorn server.app:app --port 8787`.
+2. PC: expose it with a free Cloudflare quick tunnel: `cloudflared tunnel --url http://localhost:8787`
+   (prints an `https://….trycloudflare.com` URL; it changes each run. Tailscale Funnel also works).
+3. Deploy `web/` to Vercel (repo root has `vercel.json`). Open the site, paste the tunnel URL and token, Save.
+4. Paste a YouTube URL and Start. Clips appear on the page and are also written to `web_out/` on the PC.
+
+Security: the token is required for every call; the API accepts http(s) URLs only (never local paths) and serves
+only mp4/json/png from its output folder. Run one job at a time. Anyone with the token can use your PC, so keep it secret.
+The PC must be on and the tunnel running for the site to work.
