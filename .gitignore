@@ -5,3 +5,4 @@ clipper.toml
 *.scores.json
 *.timeline.png
 web_out/
+local.bat

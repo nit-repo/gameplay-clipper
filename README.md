@@ -71,3 +71,8 @@ The browser talks straight to your PC through an HTTPS tunnel, so no video goes 
 Security: the token is required for every call; the API accepts http(s) URLs only (never local paths) and serves
 only mp4/json/png from its output folder. Run one job at a time. Anyone with the token can use your PC, so keep it secret.
 The PC must be on and the tunnel running for the site to work.
+
+### One-click start (Windows)
+Copy `local.bat.example` to `local.bat`, fill in the token, then double-click `start.bat`: it opens the backend and the
+tunnel. For a tunnel address that never changes, set `NGROK_DOMAIN` (free fixed domain at dashboard.ngrok.com) and
+install ngrok. To start at login, press Win+R, run `shell:startup`, and put a shortcut to `start.bat` there.
