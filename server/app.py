@@ -52,7 +52,7 @@ class JobIn(BaseModel):
 
 
 def _run(job_id: str, j: JobIn):
-    cmd = [sys.executable, "-m", "clipper.cli", "run", j.url, "--top", str(j.top), "--min", str(j.min_len),
+    cmd = [sys.executable, "-u", "-m", "clipper.cli", "run", j.url, "--top", str(j.top), "--min", str(j.min_len),
            "--max", str(j.max_len), "--layout", j.layout, "--out", str(OUT)]
     if j.ai_rank:
         cmd += ["--ai-rank", j.ai_rank]
