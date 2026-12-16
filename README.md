@@ -81,3 +81,11 @@ install ngrok. To start at login, press Win+R, run `shell:startup`, and put a sh
 Put `GEMINI_API_KEY` in `local.bat` (free key: aistudio.google.com/apikey). The page reads `/api/config`, enables the AI option
 only when a key exists on the PC, and defaults to Gemini. Only the top ~15 candidates are sent (4 small JPEG frames each).
 Blend: final = 0.7 x (signal score / best signal score) + 0.3 x (AI score / 10). If Gemini is rate-limited the run still finishes.
+
+### Web app (TheAIcut)
+`web/` is a static, installable app (manifest + icons): dark neon theme, sidebar on PC and a bottom tab bar on phones.
+Screens: New job (URL, hint chips, TV/AI/only-hints toggles, Run -> progress bar), Job (live stages, clip cards), Clips
+(TV-framed grid, favourites, search, "..." menu, full-screen vertical player), Timeline (tap = hint, drag = range or skip
+zone), History & settings. It only uses the existing API. Not wired to the PC yet: hints and "only hints" (saved and sent,
+ignored by the pipeline), trim, background image and caption style (UI only), and delete (hides the clip in the app; the file
+stays in your clips folder). Favourites and hidden clips are stored in the browser.

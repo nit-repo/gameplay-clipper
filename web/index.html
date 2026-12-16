@@ -1,49 +1,135 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clipper</title>
-<style>
-:root{color-scheme:dark light;--bg:#0f1115;--card:#181b22;--fg:#e8eaf0;--mut:#8b91a1;--acc:#ff6a3d}
-@media(prefers-color-scheme:light){:root{--bg:#f5f6f8;--card:#fff;--fg:#14161b;--mut:#666d7d}}
-*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-main{max-width:980px;margin:0 auto;padding:20px}h1{font-size:22px;margin:0 0 16px}
-.card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:16px}
-label{display:block;font-size:12px;color:var(--mut);margin:8px 0 4px}
-input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #3a3f4d;background:transparent;color:inherit;font:inherit}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
-button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:11px 18px;font:inherit;font-weight:600;cursor:pointer;margin-top:12px}
-button.sec{background:transparent;border:1px solid #3a3f4d;color:inherit}
-#status{font-size:13px;color:var(--mut);margin-top:10px;word-break:break-all}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
-video{width:100%;aspect-ratio:9/16;background:#000;border-radius:8px}
-.meta{font-size:12px;color:var(--mut);margin-top:6px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#c33;margin-right:6px}.dot.ok{background:#3c6}
-</style></head><body><main>
-<h1>Gameplay Clipper</h1>
-<div class="card"><b><span id="dot" class="dot"></span>Backend (your PC)</b>
- <label>Backend URL (tunnel address)</label><input id="api" placeholder="https://xxxx.trycloudflare.com">
- <label>Access token</label><input id="tok" type="password" autocomplete="off">
- <button class="sec" id="save">Save &amp; test</button></div>
-<div class="card"><b>New job</b>
- <label>YouTube URL</label><input id="url" placeholder="https://youtube.com/watch?v=...">
- <div class="row"><div><label>Clips</label><input id="top" type="number" value="5" min="1" max="20"></div>
- <div><label>Min s</label><input id="min" type="number" value="15"></div>
- <div><label>Max s</label><input id="max" type="number" value="45"></div>
- <div><label>Layout</label><select id="layout"><option value="tv">TV room</option><option>blur</option><option>crop</option><option>smart</option></select></div>
- <div><label>AI rank</label><select id="ai"><option value="">off</option><option value="gemini">Gemini</option><option value="nvidia">NVIDIA</option></select></div></div>
- <button id="go">Start</button><div id="status"></div></div>
-<div id="runs"></div></main>
-<script>
-const $=id=>document.getElementById(id);
-const S={get api(){return($("api").value||"").replace(/\/+$/,"")},get tok(){return $("tok").value}};
-$("api").value=localStorage.api||"";$("tok").value=localStorage.tok||"";
-const call=(p,o={})=>fetch(S.api+p,{...o,headers:{Authorization:"Bearer "+S.tok,"Content-Type":"application/json","ngrok-skip-browser-warning":"1"}}).then(async r=>{if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,120));return r.json()});
-async function test(){try{await fetch(S.api+"/api/health",{headers:{"ngrok-skip-browser-warning":"1"}}).then(r=>{if(!r.ok)throw 0});await call("/api/runs");$("dot").className="dot ok";return true}catch(e){$("dot").className="dot";$("status").textContent="Backend unreachable or bad token";return false}}
-$("save").onclick=async()=>{localStorage.api=S.api;localStorage.tok=S.tok;if(await test()){$("status").textContent="Connected";load()}};
-async function aiOpts(){try{const c=await call("/api/config");for(const o of $("ai").options){if(o.value){o.disabled=!c.ai[o.value];o.textContent=o.value[0].toUpperCase()+o.value.slice(1)+(c.ai[o.value]?(o.value=="gemini"?" ("+c.gemini_left_today+" requests left today)":""):" (no key on PC)")}}if(c.ai.gemini&&c.gemini_left_today>0&&!$("ai").dataset.touched)$("ai").value="gemini"}catch(e){}}
-$("ai").onchange=()=>{$("ai").dataset.touched=1};
-async function load(){aiOpts();const runs=await call("/api/runs");$("runs").innerHTML=runs.map(r=>`<div class="card"><b>${esc(r.title)}</b><div class="meta">${esc(r.run)}</div><div class="grid" style="margin-top:10px">${r.clips.map(c=>`<div><video controls preload="metadata" playsinline src="${S.api}/files/${encodeURIComponent(r.run)}/${encodeURIComponent(c.file)}?token=${encodeURIComponent(S.tok)}"></video><div class="meta">${Math.round(c.score*100)}${c.ai_score!=null?" · AI "+c.ai_score+"/10":""} · ${fmt(c.start)}–${fmt(c.end)}<br>${esc(c.description)}</div></div>`).join("")}</div></div>`).join("")}
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
-$("go").onclick=async()=>{try{const j=await call("/api/jobs",{method:"POST",body:JSON.stringify({url:$("url").value,top:+$("top").value,min_len:+$("min").value,max_len:+$("max").value,layout:$("layout").value,ai_rank:$("ai").value})});poll(j.id)}catch(e){$("status").textContent="Error: "+e.message}};
-async function poll(id){const j=await call("/api/jobs/"+id);$("status").textContent=j.status+" — "+j.stage;if(j.status=="done"){load();return}if(j.status=="failed")return;setTimeout(()=>poll(id),3000)}
-test().then(ok=>ok&&load());
-</script></body></html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TheAIcut</title>
+<meta name="theme-color" content="#07040f">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TheAIcut">
+<link rel="stylesheet" href="styles.css">
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-new" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></symbol>
+<symbol id="i-job" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-clips" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 21h8M12 17v4" stroke-linecap="round"/></symbol>
+<symbol id="i-time" viewBox="0 0 24 24"><path d="M4 18V9M8 18V5M12 18v-7M16 18V7M20 18v-4" stroke-linecap="round"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke-linecap="round"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" stroke-linejoin="round"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5" stroke-linecap="round"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-trim" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 18M8 15.5L20 6" stroke-linecap="round"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4h-4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<div class="app">
+  <aside class="side">
+    <img class="brand-lg" src="assets/logo.webp" alt="TheAIcut" width="200">
+    <nav class="nav" aria-label="Main">
+      <span class="pill" aria-hidden="true"></span>
+      <button data-tab="new" class="on"><svg class="ic"><use href="#i-new"/></svg><span>New job</span></button>
+      <button data-tab="job"><svg class="ic"><use href="#i-job"/></svg><span>Job</span></button>
+      <button data-tab="clips"><svg class="ic"><use href="#i-clips"/></svg><span>Clips</span></button>
+      <button data-tab="time"><svg class="ic"><use href="#i-time"/></svg><span>Timeline</span></button>
+      <button data-tab="more"><svg class="ic"><use href="#i-more"/></svg><span>History</span></button>
+    </nav>
+    <div class="conn"><i class="dot" id="dot"></i><span id="connTxt">Not connected</span></div>
+  </aside>
+
+  <header class="topbar"><img src="assets/logo.webp" alt="TheAIcut" height="30"><div class="conn"><i class="dot" id="dot2"></i></div></header>
+
+  <main class="main">
+    <section id="s-new" class="screen on">
+      <div class="hero"><img src="assets/logo.webp" alt="TheAIcut" class="hero-logo"><p class="sub">Paste a gameplay video. We find the action and cut vertical clips.</p></div>
+      <div id="banner" class="banner" hidden>Not connected to your PC. <button class="link" data-go="more">Open settings</button></div>
+      <div class="card">
+        <label class="lbl" for="url">YouTube URL</label>
+        <input id="url" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" autocomplete="off">
+        <label class="lbl" for="hintIn">Hints</label>
+        <div class="hintrow"><input id="hintIn" placeholder="9:00 Jason shootout   ·   skip 0:00-5:00" autocomplete="off"><button class="btn ghost" id="hintAdd">Add</button></div>
+        <div class="chips" id="chips"></div>
+        <div class="chips ex" id="ex"><button class="chip ghost" data-ex="9:00 Jason shootout">9:00 Jason shootout</button><button class="chip ghost" data-ex="skip 0:00-5:00">skip 0:00-5:00</button></div>
+        <p class="note" id="hintNote">Hints are saved with the job, but your PC backend doesn’t apply them yet.</p>
+        <div class="toggles">
+          <label class="tg"><span><b>TV layout</b><small>Gameplay on the TV in your room</small></span><input type="checkbox" id="tgTv" checked><i class="sw"></i></label>
+          <label class="tg"><span><b>AI ranker</b><small id="aiSub">Gemini</small></span><input type="checkbox" id="tgAi"><i class="sw"></i></label>
+          <label class="tg"><span><b>Only hints</b><small>Only cut the moments you marked</small></span><input type="checkbox" id="tgOnly"><i class="sw"></i></label>
+        </div>
+        <div class="runbar" id="runbar"><button id="run" class="run"><span class="rb-label">Run</span><span class="rb-fill"></span><span class="rb-txt"></span></button></div>
+        <p class="err" id="newErr" role="alert"></p>
+      </div>
+    </section>
+
+    <section id="s-job" class="screen">
+      <div class="jobhead"><img src="assets/logo.webp" alt="" class="job-logo"><div><h1 id="jobTitle">No job yet</h1><p class="sub" id="jobSub">Start one from New job.</p></div></div>
+      <ol class="stages" id="stages"></ol>
+      <details class="log"><summary>Server log</summary><pre id="logPre"></pre></details>
+      <h2 class="h2">Clips</h2><div class="grid" id="jobGrid"></div>
+    </section>
+
+    <section id="s-clips" class="screen">
+      <div class="bar"><h1>Clips</h1>
+        <div class="tools">
+          <div class="search" id="search"><button class="icb" id="searchBtn" aria-label="Search clips"><svg class="ic"><use href="#i-search"/></svg></button><input id="searchIn" placeholder="Filter by note…" aria-label="Filter clips"></div>
+          <button class="icb" id="favOnly" aria-label="Favourites only" aria-pressed="false"><svg class="ic heart"><use href="#i-heart"/></svg></button>
+          <select id="runSel" aria-label="Run"></select>
+        </div></div>
+      <div class="grid" id="clipGrid"></div><p class="empty" id="clipEmpty" hidden></p>
+    </section>
+
+    <section id="s-time" class="screen">
+      <div class="bar"><h1>Timeline</h1><div class="tools"><select id="runSel2" aria-label="Run"></select></div></div>
+      <div class="seg" id="mode"><span class="segpill"></span><button data-m="hint" class="on">Hint</button><button data-m="skip">Skip zone</button></div>
+      <label class="tg mini" id="markWrap"><span><b>Mark mode</b><small>Off = swipe the strip</small></span><input type="checkbox" id="markTg"><i class="sw"></i></label>
+      <div class="strip" id="strip"><div class="strip-in" id="stripIn"></div></div>
+      <p class="note">Tap to add a hint. Drag to mark a range (or a skip zone). Peaks are the clips found in this run.</p>
+      <div class="hlist" id="hlist"></div>
+    </section>
+
+    <section id="s-more" class="screen">
+      <div class="bar"><h1>History &amp; settings</h1></div>
+      <h2 class="h2">Past runs</h2><div class="hist" id="hist"></div>
+      <h2 class="h2">Recent jobs</h2><div class="hist" id="jobs"></div>
+      <h2 class="h2">Layout</h2>
+      <div class="layouts" id="layouts">
+        <button data-l="tv"><i class="lp tv"></i><b>TV</b></button><button data-l="blur"><i class="lp blur"></i><b>Blur</b></button><button data-l="crop"><i class="lp crop"></i><b>Crop</b></button>
+      </div>
+      <h2 class="h2">Background image <span class="soon">needs backend</span></h2>
+      <div class="bgrow"><img src="assets/room-thumb.jpg" alt="Current room" width="64"><div><b>vi_tv_background.jpg</b><small>Current room. Changing it is set on your PC in clipper.toml.</small></div></div>
+      <h2 class="h2">Caption style <span class="soon">preview only</span></h2>
+      <div class="capprev"><div class="cap" id="capDemo">Huge six over long on</div></div>
+      <div class="seg2" id="capColor"><button data-c="white" class="on">White</button><button data-c="pink">Pink</button><button data-c="cyan">Cyan</button></div>
+      <h2 class="h2">Connection</h2>
+      <div class="card">
+        <label class="lbl" for="api">Backend URL</label><input id="api" placeholder="https://your-name.ngrok-free.dev" autocomplete="off">
+        <label class="lbl" for="tok">Access token</label><input id="tok" type="password" autocomplete="off">
+        <button class="btn" id="save">Save &amp; test</button><p class="note" id="connNote"></p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="nav bottom" id="navB" aria-label="Main">
+    <span class="pill" aria-hidden="true"></span>
+    <button data-tab="new" class="on"><svg class="ic"><use href="#i-new"/></svg><span>New</span></button>
+    <button data-tab="job"><svg class="ic"><use href="#i-job"/></svg><span>Job</span></button>
+    <button data-tab="clips"><svg class="ic"><use href="#i-clips"/></svg><span>Clips</span></button>
+    <button data-tab="time"><svg class="ic"><use href="#i-time"/></svg><span>Timeline</span></button>
+    <button data-tab="more"><svg class="ic"><use href="#i-more"/></svg><span>More</span></button>
+  </nav>
+</div>
+
+<div id="menu" class="menu" role="menu" hidden></div>
+<div id="sheet" class="sheet" hidden><div class="sheet-in"><h3>Trim clip</h3><div id="trimBody"></div><div class="row2"><button class="btn ghost" id="trimClose">Close</button><button class="btn" disabled>Apply <span class="soon">needs backend</span></button></div></div></div>
+<div id="player" class="player" hidden><div class="pv"><video id="pvVid" playsinline loop></video></div>
+  <div class="pbar"><button class="icb" id="pClose" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button><span id="pCount"></span><span class="sp"></span>
+  <button class="icb" id="pFav" aria-label="Favourite"><svg class="ic heart"><use href="#i-heart"/></svg></button><button class="icb" id="pExp" aria-label="Export"><svg class="ic"><use href="#i-down"/></svg></button></div>
+  <div class="pcap" id="pCap"></div></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="app.js"></script>
+</body></html>
