@@ -9,7 +9,7 @@ if not exist local.bat (
 call local.bat
 start "clipper-server" cmd /k py -m uvicorn server.app:app --port 8787
 if defined NGROK_DOMAIN (
-  start "clipper-tunnel" cmd /k ngrok http --domain=%NGROK_DOMAIN% 8787
+  start "clipper-tunnel" cmd /k ngrok http --domain=%NGROK_DOMAIN% 127.0.0.1:8787
 ) else (
-  start "clipper-tunnel" cmd /k cloudflared tunnel --url http://localhost:8787
+  start "clipper-tunnel" cmd /k cloudflared tunnel --url http://127.0.0.1:8787
 )
