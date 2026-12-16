@@ -52,6 +52,7 @@ class JobIn(BaseModel):
     ai_rank: str = Field("", pattern="^(|gemini|nvidia)$")
     hints: list[dict] = Field(default_factory=list, max_length=100)   # [{type, at|from+to, label}] in video seconds
     only_hints: bool = False
+    require_1080p: bool = False                      # skip a clip rather than use the 720p copy
     only_skips: bool = False                          # ignore hints; auto-find everywhere except the skip zones
     captions: bool = True                            # caption on the wall above the TV (TV layout + AI note only)
 
@@ -73,6 +74,8 @@ def _run(job_id: str, j: JobIn):
         cmd += ["--only-hints"]
     if j.only_skips:
         cmd += ["--only-skips"]
+    if j.require_1080p:
+        cmd += ["--require-1080p"]
     job = JOBS[job_id]
     with RUN_SLOT:
         job.update(status="running", stage="starting")
@@ -156,7 +159,8 @@ def runs():
                 {"file": c.get("file"), "start": c["start"], "end": c["end"],
                  "score": c.get("final_score", c["signal_score"]),
                  "description": (c.get("ai") or {}).get("description", ""),
-                 "ai_score": (c.get("ai") or {}).get("score")} for c in rep["clips"] if c.get("file")]})
+                 "ai_score": (c.get("ai") or {}).get("score"),
+                 "source_height": c.get("source_height"), "fallback": bool(c.get("fallback"))} for c in rep["clips"] if c.get("file")]})
     return out
 
 

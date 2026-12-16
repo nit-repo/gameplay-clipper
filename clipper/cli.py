@@ -34,7 +34,7 @@ def _args(p):
     p.add_argument("--layout", choices=["tv", "blur", "crop", "smart"]); p.add_argument("--out")
     p.add_argument("--ai-rank", nargs="?", const="gemini", choices=["gemini", "nvidia"])
     p.add_argument("--cookies-from-browser"); p.add_argument("--chunk-minutes", type=float)
-    p.add_argument("--weights"); p.add_argument("--hints-file", help="JSON list of hints (times, ranges, skip zones)"); p.add_argument("--only-hints", action="store_true"); p.add_argument("--only-skips", action="store_true", help="ignore time hints; find the action everywhere except the skip zones"); p.add_argument("--full-download", action="store_true", help="download the whole 1080p video once instead of per-clip sections"); p.add_argument("--no-caption", action="store_true", help="no caption on the wall above the TV"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
+    p.add_argument("--weights"); p.add_argument("--hints-file", help="JSON list of hints (times, ranges, skip zones)"); p.add_argument("--only-hints", action="store_true"); p.add_argument("--only-skips", action="store_true", help="ignore time hints; find the action everywhere except the skip zones"); p.add_argument("--require-1080p", action="store_true", help="skip a clip instead of using the 720p copy when no 1080p source can be fetched"); p.add_argument("--full-download", action="store_true", help="download the whole 1080p video once instead of per-clip sections"); p.add_argument("--no-caption", action="store_true", help="no caption on the wall above the TV"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
 
 
 def _fill(args, cfg):
@@ -47,34 +47,53 @@ def _fill(args, cfg):
         args.ai_rank = cfg["ranker"]["provider"]
 
 
+class ClipSkipped(Exception):
+    pass
+
+
 def _render_all(clips, get_source, folder, args, cfg):
     Path(cfg["work_dir"]).mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(dir=cfg["work_dir"], prefix="render_"))
+    heights = {}
     for i, c in enumerate(clips, 1):
         print(f"[render] {i}/{len(clips)}")
-        src, off = get_source(c, i)
+        try:
+            src, off = get_source(c, i)
+        except ClipSkipped as e:
+            c["error"] = str(e)
+            print(f"[render] clip {i} skipped: {e}", file=sys.stderr)
+            continue
+        if src not in heights:
+            try:
+                heights[src] = probe.probe(str(src))["height"]
+            except Exception:
+                heights[src] = None
+        c["source_height"] = heights[src]
+        if heights[src]:
+            print(f"[render] clip {i}: source {heights[src]}p" + ("" if heights[src] >= 1000 else " (below 1080p)"))
         local = tmp / f"{i:02d}.mp4"
         cap = ((c.get("ai") or {}).get("description") or c.get("hint_label", "")) if cfg["tv"].get("captions", True) and not getattr(args, "no_caption", False) else ""
         render.render(src, local, off, c["end"] - c["start"], args.layout, args.cpu_encode, caption=cap,
                       tv_cfg=cfg["tv"], work_dir=cfg["work_dir"])
         score = c.get("final_score", c["signal_score"])
         c["file"] = output.deliver(local, folder, output.clip_name(i, score, (c.get("ai") or {}).get("description") or c.get("hint_label", ""))).name
+    if clips and not any(c.get("file") for c in clips):
+        raise RuntimeError("no clips were rendered: " + "; ".join(sorted({c.get("error", "?") for c in clips}))[:300])
 
 
-def _section_source(url, c, folder, vid, i, cookies, scoring_copy, prefer_full=False):
-    """1080p section for a clip. If YouTube refuses (403 etc.), render from the 720p scoring copy instead of failing the job."""
-    try:
-        path, off = fetch.download_section(url, c["start"], c["end"], folder / f"{vid}_{i:02d}", cookies,
-                                           full_base=folder / f"{vid}_full", prefer_full=prefer_full)
+def make_source(fetcher, scoring_copy, require_1080p):
+    """Source chooser for URL jobs: a 1080p source via the Fetcher; if that is impossible either skip the clip (strict) or use
+    the 720p scoring copy with a loud warning."""
+    def source(c, i):
         try:
-            h = probe.probe(path)["height"]
-            print(f"[render] clip {i}: source {h}p" + ("" if h >= 1000 else " (YouTube gave less than 1080p for this video)"))
-        except Exception:
-            pass
-        return path, off
-    except Exception as e:
-        print(f"[render] warning: 1080p download failed ({str(e)[:90]}); using the 720p copy for clip {i}", file=sys.stderr)
-        return scoring_copy, c["start"]
+            return fetcher.get(c["start"], c["end"], i)
+        except fetch.SourceUnavailable as e:
+            if require_1080p:
+                raise ClipSkipped(f"1080p not available ({e})")
+            c["fallback"] = True
+            print(f"[render] warning: no 1080p source for clip {i} ({str(e)[:140]}); using the 720p copy", file=sys.stderr)
+            return scoring_copy, c["start"]
+    return source
 
 
 def cmd_analyze(a):
@@ -99,16 +118,29 @@ def cmd_cut(a):
 def cmd_run(a):
     cfg = config.load(a.config); _fill(a, cfg)
     work = Path(cfg["work_dir"])
-    meta_extra = {}
+    meta_extra, offered = {}, None
     if fetch.is_url(a.target):
         print("[fetch] downloading")
         src, m = fetch.download_scoring(a.target, work / "dl", a.cookies_from_browser, lambda s: print(f"[fetch] {s}"))
         meta_extra = {**m, "url": a.target}
         title = m["title"]
+        offered = fetch.available_height(a.target, a.cookies_from_browser)
+        need = cfg["min_render_height"]
+        print(f"[fetch] YouTube offers up to {offered}p" if offered else "[fetch] could not tell which resolutions YouTube offers")
+        if offered and offered < need:
+            if a.require_1080p or cfg["require_1080p"]:
+                raise RuntimeError(f"only {offered}p is offered for this video and Require 1080p is on. "
+                                   "Turn it off to render from it, or try again once YouTube finishes processing the HD version.")
+            print(f"[fetch] warning: only {offered}p is offered; clips will be {offered}p at best", file=sys.stderr)
+        meta_extra["offered_height"] = offered
     else:
         src, title = a.target, Path(a.target).stem
         meta_extra = {"id": chunks.video_id(src)}
     clips, curves, meta = _analyze(src, cfg, a, meta_extra)
+    req = a.require_1080p or cfg["require_1080p"]
+    if fetch.is_url(a.target):
+        fetcher = fetch.Fetcher(a.target, work / "sections", meta_extra["id"], a.cookies_from_browser, cfg["min_render_height"],
+                                cfg["player_clients"], a.full_download or cfg["full_download"], offered, lambda m: print(m))
     if a.ai_rank:
         try:
             r = rankers.make(a.ai_rank, cfg["ranker"])
@@ -119,14 +151,14 @@ def cmd_run(a):
     clips = scoring.select(clips, a.top)
     folder = output.run_folder(a.out, title)
 
-    def source(c, i):
-        if not fetch.is_url(a.target):
-            return src, c["start"]
-        return _section_source(a.target, c, work / "sections", meta_extra["id"], i, a.cookies_from_browser, src, a.full_download or cfg["full_download"])
+    if fetch.is_url(a.target):
+        source = make_source(fetcher, src, req)
+    else:
+        source = lambda c, i: (src, c["start"])
     _render_all(clips, source, folder, a, cfg)
     report.write_report(folder / "report.json", meta, clips)
     report.timeline_png(folder / "timeline.png", curves, clips)
-    print(f"[done] {len(clips)} clips -> {folder}")
+    print(f"[done] {sum(1 for c in clips if c.get('file'))} clips -> {folder}")
 
 
 def main(argv=None):

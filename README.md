@@ -99,7 +99,13 @@ needs at least one). Hinted clips always count first toward `--top`; the rest of
 Skipped seconds never reach the AI: the frame sampler refuses any time inside a skip zone (`--only-skips` on the CLI).
 
 ### 1080p clips
-The scoring copy is 720p; clips are rendered from a 1080p download of just each clip's section. If YouTube refuses that (HTTP 403) the tool uses the 720p
-copy instead and prints `[render] warning: 1080p download failed`. Each clip logs `[render] clip N: source 1080p`. To make 1080p reliable: update yt-dlp
-(`py -m pip install -U yt-dlp`), install a JavaScript runtime (`winget install DenoLand.Deno`), or set `full_download = true` in `clipper.toml` (or
-`--full-download`) to fetch the whole 1080p video once instead of sections (bigger download, usually more reliable).
+The scoring copy is 720p. Clips are rendered from a 1080p source, fetched like this (each step only if the one before failed, and every file is checked with ffprobe):
+1. before scoring, the tool asks YouTube which resolutions are offered (`[fetch] YouTube offers up to 1080p`);
+2. a 1080p download of just that clip's section;
+3. the whole 1080p video, downloaded once and reused by every clip (only after a section failed; later clips skip sections);
+4. the whole video again with other player clients (`player_clients`, default tv, web_safari, mweb).
+If nothing reaches 1080p the clip falls back to the 720p copy, with a warning in the log and `"fallback": true` in the report. Each clip records its `source_height`
+and the app shows a 1080p / 720p badge on it. **Require 1080p** (toggle, `--require-1080p`, or `require_1080p = true`) skips such a clip instead and stops the
+job early if YouTube doesn't offer 1080p at all. A 720p clip has an **Upgrade to 1080p** menu item that re-cuts just that clip in strict mode. Also helps:
+`py -m pip install -U yt-dlp`, a JavaScript runtime (`winget install DenoLand.Deno`), and `full_download = true` to always fetch the whole video.
+Fresh stream VODs often only have 720p until YouTube finishes processing the HD version.

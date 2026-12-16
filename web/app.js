@@ -94,7 +94,7 @@ $("#run").addEventListener("click", async () => {
   $("#newErr").textContent = ""; const u = $("#url").value.trim(); if (!/^https?:\/\//i.test(u)) { $("#newErr").textContent = "Paste a full video link starting with https://"; return }
   if (!S.ok && !(await connect())) { $("#newErr").textContent = "Not connected to your PC. Open History → Connection."; return }
   const ai = $("#tgAi").checked && !$("#tgAi").disabled, layout = $("#tgTv").checked ? "tv" : (ls.get("alt", "blur"));
-  await startJob({ url: u, top: 5, min_len: 15, max_len: 45, layout, ai_rank: ai ? "gemini" : "", hints: S.hints, only_hints: $("#tgOnly").checked, only_skips: $("#tgSkips").checked, captions: $("#tgCap").checked }, ai)
+  await startJob({ url: u, top: 5, min_len: 15, max_len: 45, layout, ai_rank: ai ? "gemini" : "", hints: S.hints, only_hints: $("#tgOnly").checked, only_skips: $("#tgSkips").checked, require_1080p: $("#tgReq").checked, captions: $("#tgCap").checked }, ai)
 });
 async function startJob(body, ai) {
   try { const j = await call("/api/jobs", { method: "POST", body: JSON.stringify(body) }); S.jobId = j.id; ls.set("job", j.id); S.job = j; S.jobAi = !!ai; S.jobTop = body.top; ls.set("jobAi", S.jobAi); paintRunbar(); poll(); go("job") }
@@ -127,10 +127,12 @@ async function loadRun() { if (!S.ok || !S.run || (S.report && S.report._run ===
 
 /* ---------- clip cards ---------- */
 const key = (run, c) => run + "/" + c.file;
+const low = c => c.source_height && c.source_height < 1000;
+const qBadge = c => c.source_height ? `<span class="qb ${low(c) ? "lo" : ""}" title="Source resolution">${low(c) ? c.source_height + "p" : "1080p"}</span>` : "";
 function clipCard(c, run) {
   const e = document.createElement("div"); e.className = "tv"; const fav = S.fav.has(key(run, c));
   e.innerHTML = `<div class="bezel"><div class="screen9"><video muted playsinline preload="metadata" src="${esc(url(run, c.file))}#t=0.4"></video><div class="shim"></div>
-  <span class="score">${Math.round(c.score * 100)}</span><button class="heartb" aria-label="Favourite" aria-pressed="${fav}"><svg class="ic heart"><use href="#i-heart"/></svg></button><button class="dotsb" aria-label="More actions"><svg class="ic"><use href="#i-dots"/></svg></button></div></div>
+  <span class="score">${Math.round(c.score * 100)}</span>${qBadge(c)}<button class="heartb" aria-label="Favourite" aria-pressed="${fav}"><svg class="ic heart"><use href="#i-heart"/></svg></button><button class="dotsb" aria-label="More actions"><svg class="ic"><use href="#i-dots"/></svg></button></div></div>
   <div class="meta"><div class="note2">${c.ai_score != null ? `<span class="ai">AI ${esc(c.ai_score)}/10</span> · ` : ""}${esc(c.description || "No AI note")}</div><small>${fmt(c.start)}–${fmt(c.end)} · ${Math.round(c.end - c.start)}s</small></div>`;
   const sc = $(".screen9", e), v = $("video", e), ready = () => sc.classList.add("ready"); v.addEventListener("loadeddata", ready, { once: true }); setTimeout(() => v.readyState >= 2 && ready(), 400);
   sc.addEventListener("click", ev => { if (ev.target.closest("button")) return; openPlayer(e._list || [c], (e._list || [c]).indexOf(c), run) });
@@ -155,6 +157,7 @@ function openMenu(btn, c, run) {
   closeMenu(); menuCtx = { c, run }; const url0 = S.report && S.report.meta && S.report.meta.url;
   menu.innerHTML = `<button data-a="trim" role="menuitem"><svg class="ic"><use href="#i-trim"/></svg>Trim</button>
   <button data-a="re" role="menuitem" ${url0 ? "" : "disabled"} title="${url0 ? "" : "Only for jobs started from a link"}"><svg class="ic"><use href="#i-redo"/></svg>Re-render</button>
+  ${low(c) ? `<button data-a="up" role="menuitem" ${url0 ? "" : "disabled"}><svg class="ic"><use href="#i-down"/></svg>Upgrade to 1080p</button>` : ""}
   <button data-a="exp" role="menuitem"><svg class="ic"><use href="#i-down"/></svg>Export</button>
   <button data-a="del" class="hold" role="menuitem" aria-label="Hold to delete"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span><small>hold</small></button>`;
   menu.hidden = false; const r = btn.getBoundingClientRect(), w = 200, hgt = menu.offsetHeight || 190;
@@ -174,6 +177,7 @@ async function menuAction(a) {
   const { c, run } = menuCtx; closeMenu();
   if (a === "exp") exportClip(run, c);
   if (a === "trim") { $("#trimBody").innerHTML = `<p class="note">Clip length ${Math.round(c.end - c.start)}s (${fmt(c.start)}–${fmt(c.end)}). Trimming a rendered clip needs a backend update.</p><label class="lbl">In</label><input type="range" min="0" max="${Math.round(c.end - c.start)}" value="0" disabled><label class="lbl">Out</label><input type="range" min="0" max="${Math.round(c.end - c.start)}" value="${Math.round(c.end - c.start)}" disabled>`; $("#sheet").hidden = false }
+  if (a === "up") { const u = S.report.meta.url; toast("Fetching 1080p for this clip…"); await startJob({ url: u, top: 1, min_len: 5, max_len: 90, layout: S.layout, ai_rank: "", hints: [{ type: "hint", from: c.start, to: c.end, label: c.description || "" }], only_hints: true, require_1080p: true, captions: ls.get("capStyle", "white") !== "off" }, false) }
   if (a === "re") { const u = S.report.meta.url; toast("Starting a new render…"); await startJob({ url: u, top: 5, min_len: 15, max_len: 45, layout: S.layout, ai_rank: "", hints: [], only_hints: false }, false) }
 }
 $("#trimClose").onclick = () => $("#sheet").hidden = true; $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") $("#sheet").hidden = true });

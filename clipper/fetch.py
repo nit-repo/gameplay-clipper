@@ -46,31 +46,109 @@ def _meta(info):
     return {"id": info["id"], "title": info.get("title") or info["id"], "duration": info.get("duration")}
 
 
+CLIENT_FALLBACKS = ["tv", "web_safari", "mweb"]      # yt-dlp YouTube player clients tried after the default one
+
+
+class SourceUnavailable(RuntimeError):
+    """No strategy produced a source of the required height."""
+
+
+def probe_size(path):
+    from . import probe
+    i = probe.probe(str(path))
+    return i["width"], i["height"]
+
+
+def meets_height(path, min_height=1080):
+    """(ok, height). Ultra-wide 1080p (e.g. 2560x1080) and 1920-wide cropped video count as 1080p."""
+    w, h = probe_size(path)
+    return (h >= min_height or w >= round(min_height * 16 / 9)), h
+
+
+def available_height(url, cookies_from_browser=""):
+    """Tallest video format YouTube offers right now, or None if it can't be told."""
+    try:
+        import yt_dlp
+        with yt_dlp.YoutubeDL(_opts(cookies_from_browser, skip_download=True)) as ydl:
+            info = ydl.extract_info(url, download=False)
+        hs = [f["height"] for f in info.get("formats") or [] if f.get("height") and f.get("vcodec") not in (None, "none")]
+        return max(hs) if hs else None
+    except Exception:
+        return None
+
+
 def _existing(base):
     return next((p for p in Path(str(base)).parent.glob(Path(str(base)).name + ".*") if p.suffix not in (".part", ".ytdl")), None)
 
 
-def download_section(url, start, end, out_base, cookies_from_browser="", pad=3.0, full_base=None, prefer_full=False):
-    """Download only [start-pad, end+pad] at <=1080p. Returns (path, offset) where offset is the
-    seconds from the start of the returned file to `start`. Falls back to the full video (offset=start),
-    which is downloaded once and reused by later clips. Raises if both fail (the caller decides what then)."""
-    import yt_dlp
-    from yt_dlp.utils import download_range_func
-    s0 = max(0.0, start - pad)
-    full = Path(str(full_base)) if full_base else Path(str(out_base) + ".full")
-    if (p := _existing(full)):
-        return str(p), start
-    try:
-        if prefer_full:                       # skip the ffmpeg range download: it is the one YouTube most often refuses (403)
-            raise RuntimeError("full download requested")
-        opts = _opts(cookies_from_browser, format=RENDER_FMT, outtmpl=str(out_base) + ".%(ext)s",
-                     download_ranges=download_range_func(None, [(s0, end + pad)]),
-                     force_keyframes_at_cuts=True)
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            return ydl.prepare_filename(info), start - s0
-    except Exception:
-        opts = _opts(cookies_from_browser, format=RENDER_FMT, outtmpl=str(full) + ".%(ext)s")
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            return ydl.prepare_filename(info), start
+def _filepath(ydl, info):
+    for d in info.get("requested_downloads") or []:
+        fp = d.get("filepath") or d.get("_filename")
+        if fp and Path(fp).exists():
+            return fp
+    fp = ydl.prepare_filename(info)
+    return fp if Path(fp).exists() else str(Path(fp).with_suffix(".mkv"))
+
+
+class Fetcher:
+    """Gets a source of at least `min_height` for each clip, escalating only when needed:
+    section download -> full video (once, only after a section fails) -> full video with other player clients.
+    Every file is checked with ffprobe; a too-small file counts as a failure."""
+
+    def __init__(self, url, folder, vid, cookies="", min_height=1080, clients=None, prefer_full=False, max_offered=None, log=print):
+        self.url, self.folder, self.vid, self.cookies = url, Path(folder), vid, cookies
+        self.min_height, self.clients = min_height, list(CLIENT_FALLBACKS if clients is None else clients)
+        self.prefer_full, self.max_offered, self.log = prefer_full, max_offered, log
+        self.range_broken = False
+
+    def _download(self, mode, client, start, end, i, pad=3.0):
+        import yt_dlp
+        from yt_dlp.utils import download_range_func
+        kw = {"format": "bv*+ba/b", "format_sort": ["res:1080", "vcodec:h264"]}     # best up to 1080p, h264 preferred
+        if client:
+            kw["extractor_args"] = {"youtube": {"player_client": [client]}}
+        if mode == "section":
+            s0 = max(0.0, start - pad)
+            kw.update(outtmpl=str(self.folder / f"{self.vid}_{i:02d}") + ".%(ext)s",
+                      download_ranges=download_range_func(None, [(s0, end + pad)]), force_keyframes_at_cuts=True)
+            offset = start - s0
+        else:
+            kw["outtmpl"] = str(self.folder / f"{self.vid}_full") + ".%(ext)s"
+            offset = start
+        with yt_dlp.YoutubeDL(_opts(self.cookies, **kw)) as ydl:
+            return _filepath(ydl, ydl.extract_info(self.url, download=True)), offset
+
+    def get(self, start, end, i):
+        """Returns (path, offset_seconds_to_start). Raises SourceUnavailable if no strategy reaches min_height."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        if self.max_offered is not None and self.max_offered < self.min_height:
+            raise SourceUnavailable(f"YouTube only offers up to {self.max_offered}p for this video")
+        full = _existing(self.folder / f"{self.vid}_full")
+        if full:
+            ok, _ = meets_height(full, self.min_height)
+            if ok:
+                return str(full), start
+            Path(full).unlink(missing_ok=True)
+        plan = []
+        if not (self.prefer_full or self.range_broken):
+            plan.append(("section", None))
+        plan += [("full", None)] + [("full", c) for c in self.clients]
+        errors, prev = [], None
+        for mode, client in plan:
+            if prev:
+                self.log(f"[fetch] {prev} failed; trying {'the full 1080p video' if mode == 'full' else 'a section'}"
+                         + (f" with player client '{client}'" if client else "") + " (one download, reused for all clips)" * (mode == "full"))
+            label = mode + (f"/{client}" if client else "")
+            try:
+                path, off = self._download(mode, client, start, end, i)
+                ok, h = meets_height(path, self.min_height)
+                if ok:
+                    return path, off
+                Path(path).unlink(missing_ok=True)
+                errors.append(f"{label}: got {h}p")
+            except Exception as e:
+                errors.append(f"{label}: {str(e)[:80]}")
+            if mode == "section":
+                self.range_broken = True                      # don't retry sections for the other clips
+            prev = label
+        raise SourceUnavailable("; ".join(errors))
