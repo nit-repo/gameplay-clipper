@@ -7,7 +7,7 @@ from .base import Ranker, PROMPT, parse_reply, post_with_retry
 class GeminiRanker(Ranker):
     name = "gemini"
 
-    def __init__(self, model="gemini-flash-lite-latest", api_key=None, sleep=None):
+    def __init__(self, model="gemini-2.5-flash-lite", api_key=None, sleep=None):
         self.model = model
         self.key = api_key or os.environ.get("GEMINI_API_KEY")
         self.sleep = sleep

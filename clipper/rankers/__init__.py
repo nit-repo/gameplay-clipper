@@ -8,7 +8,7 @@ from .base import Ranker
 def make(provider: str, cfg: dict) -> Ranker:
     if provider == "gemini":
         from .gemini import GeminiRanker
-        return GeminiRanker(cfg.get("gemini_model", "gemini-flash-lite-latest"))
+        return GeminiRanker(cfg.get("gemini_model", "gemini-2.5-flash-lite"))
     if provider == "nvidia":
         from .nvidia import NvidiaRanker
         return NvidiaRanker(cfg.get("nvidia_model", "meta/llama-3.2-11b-vision-instruct"))
