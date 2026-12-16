@@ -91,7 +91,7 @@ $("#run").addEventListener("click", async () => {
   $("#newErr").textContent = ""; const u = $("#url").value.trim(); if (!/^https?:\/\//i.test(u)) { $("#newErr").textContent = "Paste a full video link starting with https://"; return }
   if (!S.ok && !(await connect())) { $("#newErr").textContent = "Not connected to your PC. Open History → Connection."; return }
   const ai = $("#tgAi").checked && !$("#tgAi").disabled, layout = $("#tgTv").checked ? "tv" : (ls.get("alt", "blur"));
-  await startJob({ url: u, top: 5, min_len: 15, max_len: 45, layout, ai_rank: ai ? "gemini" : "", hints: S.hints, only_hints: $("#tgOnly").checked }, ai)
+  await startJob({ url: u, top: 5, min_len: 15, max_len: 45, layout, ai_rank: ai ? "gemini" : "", hints: S.hints, only_hints: $("#tgOnly").checked, captions: $("#tgCap").checked }, ai)
 });
 async function startJob(body, ai) {
   try { const j = await call("/api/jobs", { method: "POST", body: JSON.stringify(body) }); S.jobId = j.id; ls.set("job", j.id); S.job = j; S.jobAi = !!ai; S.jobTop = body.top; ls.set("jobAi", S.jobAi); paintRunbar(); poll(); go("job") }
@@ -226,10 +226,12 @@ function renderMore() {
 }
 function paintLayouts() { $$("#layouts button").forEach(b => b.classList.toggle("on", b.dataset.l === S.layout)); $("#tgTv").checked = S.layout === "tv" }
 $$("#layouts button").forEach(b => b.onclick = () => { S.layout = b.dataset.l; ls.set("layout", S.layout); if (S.layout !== "tv") ls.set("alt", S.layout); paintLayouts() });
-$$("#capColor button").forEach(b => b.onclick = () => { $$("#capColor button").forEach(x => x.classList.toggle("on", x === b)); $("#capDemo").className = "cap " + (b.dataset.c === "white" ? "" : b.dataset.c) });
+function paintCap() { const c = ls.get("capStyle", "white"); $$("#capColor button").forEach(x => x.classList.toggle("on", x.dataset.c === c)); $("#capDemo").className = "cap " + (c === "white" || c === "off" ? "" : c); $("#capDemo").style.opacity = c === "off" ? .25 : 1; $("#capDemo").style.textDecoration = c === "off" ? "line-through" : ""; $("#tgCap").checked = c !== "off" }
+$$("#capColor button").forEach(b => b.onclick = () => { ls.set("capStyle", b.dataset.c); paintCap() });
+$("#tgCap").addEventListener("change", e => { const on = e.target.checked, c = ls.get("capStyle", "white"); ls.set("capStyle", on ? (c === "off" ? "white" : c) : "off"); paintCap() });
 
 /* ---------- boot ---------- */
-$("#api").value = S.api; $("#tok").value = S.tok; paintLayouts(); renderChips(); renderHList();
+$("#api").value = S.api; $("#tok").value = S.tok; paintLayouts(); paintCap(); renderChips(); renderHList();
 if (S.layout !== "tv" && !ls.get("alt")) ls.set("alt", S.layout);
 const ro = new ResizeObserver(() => { movePill(); moveSeg() }); $$(".nav").forEach(n => ro.observe(n)); document.fonts?.ready.then(() => { movePill(); moveSeg() });
 connect().then(async ok => { renderMore(); if (ok && S.jobId) { S.jobAi = ls.get("jobAi", false); try { S.job = await call("/api/jobs/" + S.jobId); paintRunbar(); if (S.job.status !== "done" && S.job.status !== "failed") poll() } catch { } } });

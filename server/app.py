@@ -49,6 +49,7 @@ class JobIn(BaseModel):
     max_len: float = Field(45, ge=10, le=90)
     layout: str = Field("tv", pattern="^(tv|blur|crop|smart)$")
     ai_rank: str = Field("", pattern="^(|gemini|nvidia)$")
+    captions: bool = True                            # caption on the wall above the TV (TV layout + AI note only)
 
 
 def _run(job_id: str, j: JobIn):
@@ -56,6 +57,8 @@ def _run(job_id: str, j: JobIn):
            "--max", str(j.max_len), "--layout", j.layout, "--out", str(OUT)]
     if j.ai_rank:
         cmd += ["--ai-rank", j.ai_rank]
+    if not j.captions:
+        cmd += ["--no-caption"]
     job = JOBS[job_id]
     with RUN_SLOT:
         job.update(status="running", stage="starting")

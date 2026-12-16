@@ -40,3 +40,16 @@ def test_config_and_ai_key_required(monkeypatch, tmp_path):
     assert c.post("/api/jobs", headers=h, json={"url": "https://x.y/v", "ai_rank": "gemini"}).status_code == 400
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     assert c.get("/api/config", headers=h).json()["ai"]["gemini"] is True
+
+
+def test_captions_flag_reaches_cli(monkeypatch, tmp_path):
+    c, app = _client(monkeypatch, tmp_path)
+    seen = []
+    class FakeP:
+        stdout = iter(["[done] 1 clips -> x/2026_run\n"])
+        def wait(self): return 0
+    monkeypatch.setattr(app.subprocess, "Popen", lambda cmd, **k: (seen.append(cmd), FakeP())[1])
+    for caps in (True, False):
+        app.JOBS["j"] = {"id": "j", "log": [], "status": "queued"}
+        app._run("j", app.JobIn(url="https://x.y/v", captions=caps))
+    assert "--no-caption" not in seen[0] and "--no-caption" in seen[1]

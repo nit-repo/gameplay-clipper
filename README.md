@@ -89,3 +89,5 @@ Screens: New job (URL, hint chips, TV/AI/only-hints toggles, Run -> progress bar
 zone), History & settings. It only uses the existing API. Not wired to the PC yet: hints and "only hints" (saved and sent,
 ignored by the pipeline), trim, background image and caption style (UI only), and delete (hides the clip in the app; the file
 stays in your clips folder). Favourites and hidden clips are stored in the browser.
+
+Captions on the wall can be turned off per job: the New job "Captions" toggle (or `--no-caption` on the CLI); the Off choice in Caption style makes that the default in the app. The caption text is the AI note, so it only appears when the AI ranker ran.

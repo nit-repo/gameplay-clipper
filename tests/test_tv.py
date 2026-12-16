@@ -44,3 +44,16 @@ def test_bad_room_falls_back_to_blur_with_warning(synth, tmp_path, capsys):
     render.render(synth, out, 26, 3, "tv", cpu=True, tv_cfg={"room": str(tmp_path / "missing.jpg")}, work_dir=str(tmp_path / "w"))
     assert "falling back to blur" in capsys.readouterr().err
     assert probe.probe(str(out))["height"] == 1920
+
+
+def test_no_caption_flag_blanks_caption(monkeypatch, tmp_path):
+    import argparse
+    from clipper import cli, config, output, render as r
+    got = []
+    monkeypatch.setattr(r, "render", lambda *a, **k: got.append(k["caption"]))
+    monkeypatch.setattr(output, "deliver", lambda f, d, n: Path(n))
+    cfg = config.load(None); cfg["work_dir"] = str(tmp_path)
+    clips = [{"start": 0, "end": 5, "signal_score": .5, "ai": {"description": "Big six"}}]
+    for flag in (False, True):
+        cli._render_all([dict(clips[0])], lambda c, i: ("x", 0), tmp_path, argparse.Namespace(layout="tv", cpu_encode=True, no_caption=flag), cfg)
+    assert got == ["Big six", ""]

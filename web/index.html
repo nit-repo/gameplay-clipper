@@ -59,6 +59,7 @@
         <div class="toggles">
           <label class="tg"><span><b>TV layout</b><small>Gameplay on the TV in your room</small></span><input type="checkbox" id="tgTv" checked><i class="sw"></i></label>
           <label class="tg"><span><b>AI ranker</b><small id="aiSub">Gemini</small></span><input type="checkbox" id="tgAi"><i class="sw"></i></label>
+          <label class="tg"><span><b>Captions</b><small>AI note on the wall above the TV (needs AI ranker)</small></span><input type="checkbox" id="tgCap" checked><i class="sw"></i></label>
           <label class="tg"><span><b>Only hints</b><small>Only cut the moments you marked</small></span><input type="checkbox" id="tgOnly"><i class="sw"></i></label>
         </div>
         <div class="runbar" id="runbar"><button id="run" class="run"><span class="rb-label">Run</span><span class="rb-fill"></span><span class="rb-txt"></span></button></div>
@@ -104,7 +105,7 @@
       <div class="bgrow"><img src="assets/room-thumb.jpg" alt="Current room" width="64"><div><b>vi_tv_background.jpg</b><small>Current room. Changing it is set on your PC in clipper.toml.</small></div></div>
       <h2 class="h2">Caption style <span class="soon">preview only</span></h2>
       <div class="capprev"><div class="cap" id="capDemo">Huge six over long on</div></div>
-      <div class="seg2" id="capColor"><button data-c="white" class="on">White</button><button data-c="pink">Pink</button><button data-c="cyan">Cyan</button></div>
+      <div class="seg2" id="capColor"><button data-c="off">Off</button><button data-c="white" class="on">White</button><button data-c="pink">Pink</button><button data-c="cyan">Cyan</button></div>
       <h2 class="h2">Connection</h2>
       <div class="card">
         <label class="lbl" for="api">Backend URL</label><input id="api" placeholder="https://your-name.ngrok-free.dev" autocomplete="off">
