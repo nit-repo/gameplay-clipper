@@ -4,7 +4,7 @@ work_dir = "work"
 top = 5
 min_len = 15
 max_len = 45
-layout = "blur"                    # blur | crop | smart
+layout = "tv"                      # tv | blur | crop | smart
 chunk_minutes = 10
 cpu_encode = false
 
@@ -19,3 +19,9 @@ gemini_model = "gemini-2.5-flash-lite"   # check ai.google.dev for current names
 nvidia_model = "meta/llama-3.2-11b-vision-instruct"
 delay_s = 7.0                      # >= 60 / RPM + 1
 daily_limit = 18                   # stay under your RPD (20) to leave room for retries
+
+[tv]
+room = "tv_mode/room/vi_tv_background.jpg"   # room image with a dark screen panel; the room pack is cached by image content
+captions = true                    # AI description shown on the wall above the TV (needs --ai-rank)
+# font = "C:/Windows/Fonts/arialbd.ttf"
+# corners = [[0,622],[851,622],[851,1209],[0,1209]]   # optional manual screen corners in room-image pixels (TL,TR,BR,BL)

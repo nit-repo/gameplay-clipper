@@ -47,7 +47,7 @@ class JobIn(BaseModel):
     top: int = Field(5, ge=1, le=20)
     min_len: float = Field(15, ge=5, le=60)
     max_len: float = Field(45, ge=10, le=90)
-    layout: str = Field("blur", pattern="^(blur|crop|smart)$")
+    layout: str = Field("tv", pattern="^(tv|blur|crop|smart)$")
     ai_rank: str = Field("", pattern="^(|gemini|nvidia)$")
 
 

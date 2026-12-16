@@ -22,7 +22,7 @@ def _analyze(src, cfg, args, meta_extra=None):
 
 def _args(p):
     p.add_argument("--top", type=int); p.add_argument("--min", type=float); p.add_argument("--max", type=float)
-    p.add_argument("--layout", choices=["blur", "crop", "smart"]); p.add_argument("--out")
+    p.add_argument("--layout", choices=["tv", "blur", "crop", "smart"]); p.add_argument("--out")
     p.add_argument("--ai-rank", nargs="?", const="gemini", choices=["gemini", "nvidia"])
     p.add_argument("--cookies-from-browser"); p.add_argument("--chunk-minutes", type=float)
     p.add_argument("--weights"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
@@ -45,7 +45,9 @@ def _render_all(clips, get_source, folder, args, cfg):
         print(f"[render] {i}/{len(clips)}")
         src, off = get_source(c, i)
         local = tmp / f"{i:02d}.mp4"
-        render.render(src, local, off, c["end"] - c["start"], args.layout, args.cpu_encode)
+        cap = (c.get("ai") or {}).get("description", "") if cfg["tv"].get("captions", True) else ""
+        render.render(src, local, off, c["end"] - c["start"], args.layout, args.cpu_encode, caption=cap,
+                      tv_cfg=cfg["tv"], work_dir=cfg["work_dir"])
         score = c.get("final_score", c["signal_score"])
         c["file"] = output.deliver(local, folder, output.clip_name(i, score, (c.get("ai") or {}).get("description", ""))).name
 

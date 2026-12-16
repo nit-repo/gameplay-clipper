@@ -24,7 +24,7 @@ clipper run recording.mkv --top 5 --min 15 --max 45 --layout blur
 clipper analyze INPUT.mp4                                    # INPUT.scores.json + timeline PNG
 clipper cut INPUT.mp4 --from-scores INPUT.scores.json
 ```
-Options: `--out`, `--layout blur|crop|smart`, `--ai-rank gemini|nvidia`, `--cookies-from-browser chrome`,
+Options: `--out`, `--layout tv|blur|crop|smart` (default `tv`), `--ai-rank gemini|nvidia`, `--cookies-from-browser chrome`,
 `--chunk-minutes 10`, `--weights video=0.6,audio=0.4`, `--cpu-encode`.
 Long videos are processed in 10-minute chunks (30 s overlap) cached in `work/<id>/`; re-running the same command resumes.
 YouTube input: a 720p copy is downloaded for scoring; only each chosen clip's 1080p section is fetched

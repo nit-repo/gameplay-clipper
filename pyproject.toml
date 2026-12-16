@@ -7,7 +7,7 @@ name = "clipper"
 version = "0.1.0"
 description = "Local gameplay highlight clipper: finds action moments and cuts vertical 9:16 clips"
 requires-python = ">=3.10"
-dependencies = ["tzdata; platform_system=='Windows'", "numpy", "scipy", "opencv-python-headless", "librosa", "yt-dlp", "tomli; python_version<'3.11'"]
+dependencies = ["tzdata; platform_system=='Windows'", "numpy", "scipy", "opencv-python-headless", "pillow", "librosa", "yt-dlp", "tomli; python_version<'3.11'"]
 
 [project.optional-dependencies]
 plot = ["matplotlib"]
