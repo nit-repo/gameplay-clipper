@@ -34,7 +34,7 @@ def _args(p):
     p.add_argument("--layout", choices=["tv", "blur", "crop", "smart"]); p.add_argument("--out")
     p.add_argument("--ai-rank", nargs="?", const="gemini", choices=["gemini", "nvidia"])
     p.add_argument("--cookies-from-browser"); p.add_argument("--chunk-minutes", type=float)
-    p.add_argument("--weights"); p.add_argument("--hints-file", help="JSON list of hints (times, ranges, skip zones)"); p.add_argument("--only-hints", action="store_true"); p.add_argument("--only-skips", action="store_true", help="ignore time hints; find the action everywhere except the skip zones"); p.add_argument("--no-caption", action="store_true", help="no caption on the wall above the TV"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
+    p.add_argument("--weights"); p.add_argument("--hints-file", help="JSON list of hints (times, ranges, skip zones)"); p.add_argument("--only-hints", action="store_true"); p.add_argument("--only-skips", action="store_true", help="ignore time hints; find the action everywhere except the skip zones"); p.add_argument("--full-download", action="store_true", help="download the whole 1080p video once instead of per-clip sections"); p.add_argument("--no-caption", action="store_true", help="no caption on the wall above the TV"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
 
 
 def _fill(args, cfg):
@@ -59,6 +59,22 @@ def _render_all(clips, get_source, folder, args, cfg):
                       tv_cfg=cfg["tv"], work_dir=cfg["work_dir"])
         score = c.get("final_score", c["signal_score"])
         c["file"] = output.deliver(local, folder, output.clip_name(i, score, (c.get("ai") or {}).get("description") or c.get("hint_label", ""))).name
+
+
+def _section_source(url, c, folder, vid, i, cookies, scoring_copy, prefer_full=False):
+    """1080p section for a clip. If YouTube refuses (403 etc.), render from the 720p scoring copy instead of failing the job."""
+    try:
+        path, off = fetch.download_section(url, c["start"], c["end"], folder / f"{vid}_{i:02d}", cookies,
+                                           full_base=folder / f"{vid}_full", prefer_full=prefer_full)
+        try:
+            h = probe.probe(path)["height"]
+            print(f"[render] clip {i}: source {h}p" + ("" if h >= 1000 else " (YouTube gave less than 1080p for this video)"))
+        except Exception:
+            pass
+        return path, off
+    except Exception as e:
+        print(f"[render] warning: 1080p download failed ({str(e)[:90]}); using the 720p copy for clip {i}", file=sys.stderr)
+        return scoring_copy, c["start"]
 
 
 def cmd_analyze(a):
@@ -106,8 +122,7 @@ def cmd_run(a):
     def source(c, i):
         if not fetch.is_url(a.target):
             return src, c["start"]
-        return fetch.download_section(a.target, c["start"], c["end"], work / "sections" / f"{meta_extra['id']}_{i:02d}",
-                                      a.cookies_from_browser)
+        return _section_source(a.target, c, work / "sections", meta_extra["id"], i, a.cookies_from_browser, src, a.full_download or cfg["full_download"])
     _render_all(clips, source, folder, a, cfg)
     report.write_report(folder / "report.json", meta, clips)
     report.timeline_png(folder / "timeline.png", curves, clips)

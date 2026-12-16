@@ -102,3 +102,55 @@ def test_budget_and_circuit_breaker(tmp_path, monkeypatch):
     rankers.apply(clips, Fail(), "x", sleep=lambda s: None, progress=lambda m: None)
     assert Fail.calls == 2                                # stops after 2 consecutive failures
     assert all("final_score" in c for c in clips)
+
+
+def test_section_download_failure_falls_back_to_scoring_copy(monkeypatch, tmp_path, capsys):
+    from pathlib import Path
+    from clipper import cli, fetch
+    def boom(*a, **k): raise RuntimeError("HTTP Error 403: Forbidden")
+    monkeypatch.setattr(fetch, "download_section", boom)
+    src, off = cli._section_source("https://x.y/v", {"start": 42.0, "end": 60.0}, Path(tmp_path), "vid", 1, "", "score_copy.mkv")
+    assert (src, off) == ("score_copy.mkv", 42.0) and "using the 720p copy" in capsys.readouterr().err
+
+
+def test_full_download_is_reused_between_clips(tmp_path, monkeypatch):
+    from clipper import fetch
+    (tmp_path / "vid_full.mkv").write_bytes(b"x")                       # an earlier clip already fetched the full video
+    path, off = fetch.download_section("https://x.y/v", 100, 120, tmp_path / "vid_02", full_base=tmp_path / "vid_full")
+    assert path.endswith("vid_full.mkv") and off == 100                 # no network call was needed
+
+
+def test_ai_failure_reason_is_reported_and_fatal_errors_stop_at_once(monkeypatch):
+    import requests
+    class Resp:
+        status_code = 404
+        text = ""
+        def json(self): return {"error": {"message": "models/gemini-x is not found for API version v1beta"}}
+    monkeypatch.setattr(requests, "post", lambda *a, **k: Resp())
+    monkeypatch.setattr(rankers, "sample_frames", lambda *a, **k: [b"x"])
+    r = gemini.GeminiRanker(api_key="k", sleep=lambda s: None)
+    logs = []
+    clips = [{"start": i, "end": i + 5, "signal_score": .5} for i in range(4)]
+    rankers.apply(clips, r, "x.mp4", sleep=lambda s: None, progress=logs.append)
+    text = "\n".join(logs)
+    assert "HTTP 404" in text and "is not found" in text and "stopping AI ranking" in text
+    assert sum("failed on clip" in l for l in logs) == 1                  # stopped after the first, not the second
+    assert all(c["final_score"] == 1.0 for c in clips)
+
+
+def test_prefer_full_skips_range_download(monkeypatch, tmp_path):
+    import types, sys
+    calls = []
+    class FakeYDL:
+        def __init__(self, opts): self.opts = opts
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def extract_info(self, url, download=True): calls.append("ranges" if "download_ranges" in self.opts else "full"); return {"ext": "mkv"}
+        def prepare_filename(self, info): return str(tmp_path / "v.mkv")
+    fake = types.ModuleType("yt_dlp"); fake.YoutubeDL = FakeYDL
+    utils = types.ModuleType("yt_dlp.utils"); utils.download_range_func = lambda *a: "r"; fake.utils = utils
+    monkeypatch.setitem(sys.modules, "yt_dlp", fake); monkeypatch.setitem(sys.modules, "yt_dlp.utils", utils)
+    from clipper import fetch
+    fetch.download_section("https://x.y/v", 10, 30, tmp_path / "a", prefer_full=True, full_base=tmp_path / "nope_full")
+    fetch.download_section("https://x.y/v", 10, 30, tmp_path / "b", full_base=tmp_path / "nope_full2")
+    assert calls == ["full", "ranges"]

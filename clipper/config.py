@@ -19,6 +19,7 @@ DEFAULTS = {
     "tv": {"room": "tv_mode/room/vi_tv_background.jpg", "corners": [], "font": "", "captions": True},
     "chunk_minutes": 10.0,
     "cpu_encode": False,
+    "full_download": False,          # True: fetch the whole 1080p video once instead of per-clip sections (more reliable, bigger)
     "cookies_from_browser": "",
     "weights": {"video": 0.6, "audio": 0.4},
     "ranker": {"provider": "", "candidates": 10, "daily_limit": 18, "gemini_model": "gemini-2.5-flash-lite",

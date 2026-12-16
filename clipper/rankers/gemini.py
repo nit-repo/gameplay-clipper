@@ -11,6 +11,7 @@ class GeminiRanker(Ranker):
         self.model = model
         self.key = api_key or os.environ.get("GEMINI_API_KEY")
         self.sleep = sleep
+        self.info = {}
         if not self.key:
             raise RuntimeError("GEMINI_API_KEY is not set (free key: https://aistudio.google.com/apikey)")
 
@@ -22,10 +23,14 @@ class GeminiRanker(Ranker):
         kw = {"sleep": self.sleep} if self.sleep else {}
         r = post_with_retry(lambda: requests.post(url, headers={"x-goog-api-key": self.key}, timeout=60,
                             json={"contents": [{"parts": parts}],
-                                  "generationConfig": {"responseMimeType": "application/json"}}), **kw)
+                                  "generationConfig": {"responseMimeType": "application/json"}}), info=self.info, **kw)
         if r is None:
             return None
         try:
-            return parse_reply(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            res = parse_reply(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            if res is None:
+                self.info["error"] = "the AI reply had no usable score"
+            return res
         except Exception:
+            self.info.update(error="unreadable reply from the AI")
             return None

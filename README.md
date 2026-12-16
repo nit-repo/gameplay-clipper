@@ -97,3 +97,9 @@ caption and file name when the AI gave none. A skip zone (`skip 0:00-5:00`) is n
 needs at least one). Hinted clips always count first toward `--top`; the rest of the slots are filled by score. On the CLI: `--hints-file hints.json`, `--only-hints`.
 "Only skips" ignores time/range hints and runs the normal search everywhere except your skip zones (needs at least one). It can't be combined with "Only hints".
 Skipped seconds never reach the AI: the frame sampler refuses any time inside a skip zone (`--only-skips` on the CLI).
+
+### 1080p clips
+The scoring copy is 720p; clips are rendered from a 1080p download of just each clip's section. If YouTube refuses that (HTTP 403) the tool uses the 720p
+copy instead and prints `[render] warning: 1080p download failed`. Each clip logs `[render] clip N: source 1080p`. To make 1080p reliable: update yt-dlp
+(`py -m pip install -U yt-dlp`), install a JavaScript runtime (`winget install DenoLand.Deno`), or set `full_download = true` in `clipper.toml` (or
+`--full-download`) to fetch the whole 1080p video once instead of sections (bigger download, usually more reliable).

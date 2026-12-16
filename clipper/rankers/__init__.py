@@ -37,7 +37,7 @@ def apply(clips, ranker: Ranker, source, delay_s=7.0, sleep=time.sleep, progress
     for i, c in enumerate(clips):
         res = None
         if fails >= max_fail:                       # likely a daily/hard limit: stop burning quota
-            progress("AI ranking stopped (repeated failures)")
+            pass                                         # already reported above
         elif budget is not None and not budget.take():
             progress("AI ranking stopped (daily request budget used)")
             fails = max_fail
@@ -49,6 +49,12 @@ def apply(clips, ranker: Ranker, source, delay_s=7.0, sleep=time.sleep, progress
             except Exception:
                 res = None
             fails = 0 if res else fails + 1
+            err = getattr(ranker, "info", {}) or {}
+            if not res and err.get("error"):
+                progress(f"[rank] {ranker.name} failed on clip {i + 1}: {err['error']}")
+                if err.get("fatal"):                       # wrong model/key/request: more tries cannot help
+                    fails = max_fail
+                    progress(f"[rank] stopping AI ranking: fix the {ranker.name} key or model name, then run again")
         c["ai"] = res
         c["final_score"] = round(0.7 * c["signal_score"] / top + 0.3 * res["score"] / 10, 4) if res \
             else round(c["signal_score"] / top, 4)

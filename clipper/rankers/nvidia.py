@@ -11,6 +11,7 @@ class NvidiaRanker(Ranker):
         self.model = model
         self.key = api_key or os.environ.get("NVIDIA_API_KEY")
         self.sleep = sleep
+        self.info = {}
         if not self.key:
             raise RuntimeError("NVIDIA_API_KEY is not set (https://build.nvidia.com)")
 
@@ -24,10 +25,14 @@ class NvidiaRanker(Ranker):
             "https://integrate.api.nvidia.com/v1/chat/completions", timeout=60,
             headers={"Authorization": f"Bearer {self.key}"},
             json={"model": self.model, "max_tokens": 200, "temperature": 0.1,
-                  "messages": [{"role": "user", "content": content}]}), **kw)
+                  "messages": [{"role": "user", "content": content}]}), info=self.info, **kw)
         if r is None:
             return None
         try:
-            return parse_reply(r.json()["choices"][0]["message"]["content"])
+            res = parse_reply(r.json()["choices"][0]["message"]["content"])
+            if res is None:
+                self.info["error"] = "the AI reply had no usable score"
+            return res
         except Exception:
+            self.info.update(error="unreadable reply from the AI")
             return None
