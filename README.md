@@ -76,3 +76,8 @@ The PC must be on and the tunnel running for the site to work.
 Copy `local.bat.example` to `local.bat`, fill in the token, then double-click `start.bat`: it opens the backend and the
 tunnel. For a tunnel address that never changes, set `NGROK_DOMAIN` (free fixed domain at dashboard.ngrok.com) and
 install ngrok. To start at login, press Win+R, run `shell:startup`, and put a shortcut to `start.bat` there.
+
+### AI ranking from the web page
+Put `GEMINI_API_KEY` in `local.bat` (free key: aistudio.google.com/apikey). The page reads `/api/config`, enables the AI option
+only when a key exists on the PC, and defaults to Gemini. Only the top ~15 candidates are sent (4 small JPEG frames each).
+Blend: final = 0.7 x (signal score / best signal score) + 0.3 x (AI score / 10). If Gemini is rate-limited the run still finishes.

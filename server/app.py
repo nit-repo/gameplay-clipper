@@ -72,6 +72,16 @@ def _run(job_id: str, j: JobIn):
     job["finished"] = time.time()
 
 
+def ai_available() -> dict:
+    return {"gemini": bool(os.environ.get("GEMINI_API_KEY")), "nvidia": bool(os.environ.get("NVIDIA_API_KEY"))}
+
+
+@app.get("/api/config", dependencies=[Depends(auth)])
+def config():
+    """Which AI rankers have a key on this PC (never the key itself)."""
+    return {"ai": ai_available()}
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -79,6 +89,8 @@ def health():
 
 @app.post("/api/jobs", dependencies=[Depends(auth)])
 def create_job(j: JobIn):
+    if j.ai_rank and not ai_available().get(j.ai_rank):
+        raise HTTPException(400, f"{j.ai_rank.upper()}_API_KEY is not set on the server PC")
     jid = uuid.uuid4().hex[:10]
     with LOCK:
         JOBS[jid] = {"id": jid, "url": j.url, "status": "queued", "stage": "queued", "log": [],
@@ -116,7 +128,8 @@ def runs():
             out.append({"run": d.name, "title": rep["meta"].get("title", d.name), "clips": [
                 {"file": c.get("file"), "start": c["start"], "end": c["end"],
                  "score": c.get("final_score", c["signal_score"]),
-                 "description": (c.get("ai") or {}).get("description", "")} for c in rep["clips"] if c.get("file")]})
+                 "description": (c.get("ai") or {}).get("description", ""),
+                 "ai_score": (c.get("ai") or {}).get("score")} for c in rep["clips"] if c.get("file")]})
     return out
 
 

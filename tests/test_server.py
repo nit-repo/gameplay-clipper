@@ -30,3 +30,13 @@ def test_runs_and_file_serving(monkeypatch, tmp_path):
     assert c.get("/files/2026_x/01_score80.mp4?token=tok").content == b"vid"
     assert c.get("/files/2026_x/01_score80.mp4").status_code == 401
     assert c.get("/files/..%2Fsecret.mp4/x.mp4?token=tok").status_code in (400, 404)
+
+
+def test_config_and_ai_key_required(monkeypatch, tmp_path):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    c, _ = _client(monkeypatch, tmp_path)
+    h = {"Authorization": "Bearer tok"}
+    assert c.get("/api/config", headers=h).json()["ai"]["gemini"] is False
+    assert c.post("/api/jobs", headers=h, json={"url": "https://x.y/v", "ai_rank": "gemini"}).status_code == 400
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    assert c.get("/api/config", headers=h).json()["ai"]["gemini"] is True

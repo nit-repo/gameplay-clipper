@@ -73,4 +73,14 @@ def test_ranker_failure_does_not_break(monkeypatch, tmp_path):
     clips = [{"start": 1, "end": 5, "signal_score": 0.5}]
     monkeypatch.setattr(rankers, "sample_frames", lambda *a, **k: [b"x"])
     out = rankers.apply(clips, r, "x.mp4", sleep=lambda s: None, progress=lambda m: None)
-    assert out[0]["final_score"] == 0.5 and out[0]["ai"] is None
+    assert out[0]["final_score"] == 1.0 and out[0]["ai"] is None   # AI failed: full normalised signal score
+
+
+def test_blend_is_normalised_and_reorders(monkeypatch):
+    class R:
+        def rank(self, frames):
+            return {"score": 10, "description": "boom"} if frames == [b"b"] else {"score": 1, "description": "calm"}
+    clips = [{"start": 0, "end": 5, "signal_score": 0.10, "id": "a"}, {"start": 9, "end": 14, "signal_score": 0.08, "id": "b"}]
+    monkeypatch.setattr(rankers, "sample_frames", lambda s, a, b, *k, **kw: [b"b"] if a == 9 else [b"a"])
+    out = rankers.apply(clips, R(), "x", sleep=lambda s: None, progress=lambda m: None)
+    assert out[0]["id"] == "b" and out[0]["final_score"] <= 1.0

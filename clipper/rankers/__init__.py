@@ -28,6 +28,7 @@ def sample_frames(path, start, end, n=4, width=512) -> list[bytes]:
 
 def apply(clips, ranker: Ranker, source, delay_s=4.0, sleep=time.sleep, progress=print):
     """Blend final = 0.7*signal + 0.3*AI. Failures leave a clip's signal score untouched."""
+    top = max((c["signal_score"] for c in clips), default=0) or 1.0   # 0..1 so it blends with the 1-10 AI score
     for i, c in enumerate(clips):
         progress(f"AI ranking {i + 1}/{len(clips)}")
         res = None
@@ -37,8 +38,11 @@ def apply(clips, ranker: Ranker, source, delay_s=4.0, sleep=time.sleep, progress
         except Exception:
             res = None
         c["ai"] = res
-        c["final_score"] = round(0.7 * c["signal_score"] + 0.3 * res["score"] / 10, 4) if res else c["signal_score"]
+        c["final_score"] = round(0.7 * c["signal_score"] / top + 0.3 * res["score"] / 10, 4) if res \
+            else round(c["signal_score"] / top, 4)
         if i < len(clips) - 1:
             sleep(delay_s)
+    ok = sum(1 for c in clips if c.get("ai"))
+    progress(f"[rank] {ok}/{len(clips)} clips scored by AI" + ("" if ok == len(clips) else " (rest rate-limited or failed; signal score used)"))
     clips.sort(key=lambda x: -x["final_score"])
     return clips
