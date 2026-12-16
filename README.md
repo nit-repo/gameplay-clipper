@@ -86,8 +86,12 @@ Blend: final = 0.7 x (signal score / best signal score) + 0.3 x (AI score / 10).
 `web/` is a static, installable app (manifest + icons): dark neon theme, sidebar on PC and a bottom tab bar on phones.
 Screens: New job (URL, hint chips, TV/AI/only-hints toggles, Run -> progress bar), Job (live stages, clip cards), Clips
 (TV-framed grid, favourites, search, "..." menu, full-screen vertical player), Timeline (tap = hint, drag = range or skip
-zone), History & settings. It only uses the existing API. Not wired to the PC yet: hints and "only hints" (saved and sent,
-ignored by the pipeline), trim, background image and caption style (UI only), and delete (hides the clip in the app; the file
+zone), History & settings. It only uses the existing API. Not wired to the PC yet: trim, background image and caption style (UI only), and delete (hides the clip in the app; the file
 stays in your clips folder). Favourites and hidden clips are stored in the browser.
 
 Captions on the wall can be turned off per job: the New job "Captions" toggle (or `--no-caption` on the CLI); the Off choice in Caption style makes that the default in the app. The caption text is the AI note, so it only appears when the AI ranker ran.
+
+### Hints
+Hints are in video seconds. A time hint (`9:00 label`) or range (`9:00-9:40 label`) is always cut, even if the action score is low; the label becomes the
+caption and file name when the AI gave none. A skip zone (`skip 0:00-5:00`) is never cut and its seconds can't win a peak. "Only hints" cuts just the hints (it
+needs at least one). Hinted clips always count first toward `--top`; the rest of the slots are filled by score. On the CLI: `--hints-file hints.json`, `--only-hints`.

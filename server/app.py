@@ -18,6 +18,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from clipper.scoring import normalize_hints
 
 OUT = Path(os.environ.get("CLIPPER_OUT", "web_out")).resolve()
 TOKEN = os.environ.get("CLIPPER_TOKEN", "")
@@ -49,6 +50,8 @@ class JobIn(BaseModel):
     max_len: float = Field(45, ge=10, le=90)
     layout: str = Field("tv", pattern="^(tv|blur|crop|smart)$")
     ai_rank: str = Field("", pattern="^(|gemini|nvidia)$")
+    hints: list[dict] = Field(default_factory=list, max_length=100)   # [{type, at|from+to, label}] in video seconds
+    only_hints: bool = False
     captions: bool = True                            # caption on the wall above the TV (TV layout + AI note only)
 
 
@@ -59,6 +62,14 @@ def _run(job_id: str, j: JobIn):
         cmd += ["--ai-rank", j.ai_rank]
     if not j.captions:
         cmd += ["--no-caption"]
+    hints = normalize_hints(j.hints)
+    if hints:
+        hf = Path(os.environ.get("CLIPPER_WORK", "work")) / "hints" / f"{job_id}.json"
+        hf.parent.mkdir(parents=True, exist_ok=True)
+        hf.write_text(json.dumps(hints))
+        cmd += ["--hints-file", str(hf)]
+    if j.only_hints:
+        cmd += ["--only-hints"]
     job = JOBS[job_id]
     with RUN_SLOT:
         job.update(status="running", stage="starting")
@@ -96,6 +107,8 @@ def health():
 
 @app.post("/api/jobs", dependencies=[Depends(auth)])
 def create_job(j: JobIn):
+    if j.only_hints and not any(h["type"] == "hint" for h in normalize_hints(j.hints)):
+        raise HTTPException(400, "Only hints needs at least one hint (a time or a range)")
     if j.ai_rank and not ai_available().get(j.ai_rank):
         raise HTTPException(400, f"{j.ai_rank.upper()}_API_KEY is not set on the server PC")
     jid = uuid.uuid4().hex[:10]

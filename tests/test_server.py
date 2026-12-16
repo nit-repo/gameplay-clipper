@@ -53,3 +53,24 @@ def test_captions_flag_reaches_cli(monkeypatch, tmp_path):
         app.JOBS["j"] = {"id": "j", "log": [], "status": "queued"}
         app._run("j", app.JobIn(url="https://x.y/v", captions=caps))
     assert "--no-caption" not in seen[0] and "--no-caption" in seen[1]
+
+
+def test_hints_written_and_flags_passed(monkeypatch, tmp_path):
+    monkeypatch.setenv("CLIPPER_WORK", str(tmp_path / "w"))
+    c, app = _client(monkeypatch, tmp_path)
+    seen = []
+    class FakeP:
+        stdout = iter(["[done] 1 clips -> x/2026_run\n"])
+        def wait(self): return 0
+    monkeypatch.setattr(app.subprocess, "Popen", lambda cmd, **k: (seen.append(cmd), FakeP())[1])
+    app.JOBS["j"] = {"id": "j", "log": [], "status": "queued"}
+    app._run("j", app.JobIn(url="https://x.y/v", only_hints=True, hints=[{"type": "hint", "at": 540, "label": "Jason"}, {"type": "skip", "from": 0, "to": 300}, {"junk": 1}]))
+    cmd = seen[0]; f = cmd[cmd.index("--hints-file") + 1]
+    assert "--only-hints" in cmd and json.loads(open(f).read()) == [{"type": "hint", "at": 540.0, "label": "Jason"}, {"type": "skip", "from": 0.0, "to": 300.0}]
+
+
+def test_only_hints_without_a_hint_is_rejected(monkeypatch, tmp_path):
+    c, _ = _client(monkeypatch, tmp_path)
+    h = {"Authorization": "Bearer tok"}
+    r = c.post("/api/jobs", headers=h, json={"url": "https://x.y/v", "only_hints": True, "hints": [{"type": "skip", "from": 0, "to": 9}]})
+    assert r.status_code == 400

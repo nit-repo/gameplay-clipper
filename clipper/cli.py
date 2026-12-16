@@ -15,7 +15,11 @@ def _analyze(src, cfg, args, meta_extra=None):
     feats, info = chunks.compute(src, cfg["work_dir"], float(args.chunk_minutes or cfg["chunk_minutes"]) * 60,
                                  vid=(meta_extra or {}).get("id"), progress=lambda m: print(f"[analyze] {m}"))
     extra = max(0, int(cfg["ranker"]["candidates"]) - args.top) if args.ai_rank else 0
-    clips, curves = scoring.build_clips(feats, args.top, args.min, args.max, cfg["min_gap"], _weights(args.weights), extra)
+    hints = scoring.normalize_hints(json.loads(Path(args.hints_file).read_text())) if getattr(args, "hints_file", None) else []
+    if args.only_hints and not any(h["type"] == "hint" for h in hints):
+        raise RuntimeError("--only-hints needs at least one hint (a time or a range)")
+    clips, curves = scoring.build_clips(feats, args.top, args.min, args.max, cfg["min_gap"], _weights(args.weights), extra,
+                                        hints=hints, only_hints=args.only_hints)
     meta = {"source": str(src), "duration": info["duration"], **(meta_extra or {})}
     return clips, curves, meta
 
@@ -25,7 +29,7 @@ def _args(p):
     p.add_argument("--layout", choices=["tv", "blur", "crop", "smart"]); p.add_argument("--out")
     p.add_argument("--ai-rank", nargs="?", const="gemini", choices=["gemini", "nvidia"])
     p.add_argument("--cookies-from-browser"); p.add_argument("--chunk-minutes", type=float)
-    p.add_argument("--weights"); p.add_argument("--no-caption", action="store_true", help="no caption on the wall above the TV"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
+    p.add_argument("--weights"); p.add_argument("--hints-file", help="JSON list of hints (times, ranges, skip zones)"); p.add_argument("--only-hints", action="store_true"); p.add_argument("--no-caption", action="store_true", help="no caption on the wall above the TV"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
 
 
 def _fill(args, cfg):
@@ -45,11 +49,11 @@ def _render_all(clips, get_source, folder, args, cfg):
         print(f"[render] {i}/{len(clips)}")
         src, off = get_source(c, i)
         local = tmp / f"{i:02d}.mp4"
-        cap = (c.get("ai") or {}).get("description", "") if cfg["tv"].get("captions", True) and not getattr(args, "no_caption", False) else ""
+        cap = ((c.get("ai") or {}).get("description") or c.get("hint_label", "")) if cfg["tv"].get("captions", True) and not getattr(args, "no_caption", False) else ""
         render.render(src, local, off, c["end"] - c["start"], args.layout, args.cpu_encode, caption=cap,
                       tv_cfg=cfg["tv"], work_dir=cfg["work_dir"])
         score = c.get("final_score", c["signal_score"])
-        c["file"] = output.deliver(local, folder, output.clip_name(i, score, (c.get("ai") or {}).get("description", ""))).name
+        c["file"] = output.deliver(local, folder, output.clip_name(i, score, (c.get("ai") or {}).get("description") or c.get("hint_label", ""))).name
 
 
 def cmd_analyze(a):
@@ -91,7 +95,7 @@ def cmd_run(a):
                                   budget=rankers.DailyBudget(Path(cfg["work_dir"]) / "gemini_usage.json", cfg["ranker"]["daily_limit"]) if a.ai_rank == "gemini" else None)
         except Exception as e:          # the tool must still finish without AI
             print(f"[rank] skipped: {e}")
-    clips = clips[:a.top]
+    clips = scoring.select(clips, a.top)
     folder = output.run_folder(a.out, title)
 
     def source(c, i):
