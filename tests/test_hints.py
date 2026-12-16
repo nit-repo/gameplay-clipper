@@ -88,3 +88,21 @@ def test_normalize_hints_drops_junk():
            {"nope": 1}, {"type": "hint", "at": -3}]
     out = scoring.normalize_hints(raw)
     assert [h["type"] for h in out] == ["hint", "hint"] and len(out[1]["label"]) == 80
+
+
+def test_only_skips_ignores_hints_but_keeps_skip_zones():
+    clips = build(only_skips=True, hints=[{"type": "hint", "at": 30}, {"type": "skip", "from": 85, "to": 115}])
+    assert not any(c.get("hinted") for c in clips) and not has(clips, 30)
+    assert not has(clips, 100) and has(clips, 160)
+
+
+def test_ai_frames_never_come_from_a_skip_zone(monkeypatch):
+    from clipper import rankers
+    times = []
+    class R:
+        stdout = b"jpg"
+    monkeypatch.setattr(rankers.subprocess, "run", lambda cmd, **k: (times.append(float(cmd[cmd.index("-ss") + 1])), R())[1])
+    rankers.sample_frames("x.mp4", 80, 120, n=4, skips=[(85, 105)])      # a clip window that overlaps a zone
+    assert times and all(not 85 <= t <= 105 for t in times)
+    times.clear(); rankers.sample_frames("x.mp4", 80, 120, n=4)
+    assert len(times) == 4

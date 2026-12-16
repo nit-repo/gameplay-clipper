@@ -74,3 +74,19 @@ def test_only_hints_without_a_hint_is_rejected(monkeypatch, tmp_path):
     h = {"Authorization": "Bearer tok"}
     r = c.post("/api/jobs", headers=h, json={"url": "https://x.y/v", "only_hints": True, "hints": [{"type": "skip", "from": 0, "to": 9}]})
     assert r.status_code == 400
+
+
+def test_only_skips_flag_and_validation(monkeypatch, tmp_path):
+    monkeypatch.setenv("CLIPPER_WORK", str(tmp_path / "w"))
+    c, app = _client(monkeypatch, tmp_path)
+    h = {"Authorization": "Bearer tok"}; ok = {"url": "https://x.y/v", "only_skips": True}
+    assert c.post("/api/jobs", headers=h, json={**ok, "hints": [{"type": "hint", "at": 5}]}).status_code == 400           # needs a skip zone
+    assert c.post("/api/jobs", headers=h, json={**ok, "only_hints": True, "hints": [{"type": "skip", "from": 0, "to": 9}]}).status_code == 400
+    seen = []
+    class FakeP:
+        stdout = iter(["[done] 1 clips -> x/r\n"])
+        def wait(self): return 0
+    monkeypatch.setattr(app.subprocess, "Popen", lambda cmd, **k: (seen.append(cmd), FakeP())[1])
+    app.JOBS["j"] = {"id": "j", "log": [], "status": "queued"}
+    app._run("j", app.JobIn(**ok, hints=[{"type": "skip", "from": 0, "to": 9}]))
+    assert "--only-skips" in seen[0] and "--hints-file" in seen[0]

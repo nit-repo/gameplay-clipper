@@ -18,8 +18,13 @@ def _analyze(src, cfg, args, meta_extra=None):
     hints = scoring.normalize_hints(json.loads(Path(args.hints_file).read_text())) if getattr(args, "hints_file", None) else []
     if args.only_hints and not any(h["type"] == "hint" for h in hints):
         raise RuntimeError("--only-hints needs at least one hint (a time or a range)")
+    if args.only_hints and args.only_skips:
+        raise RuntimeError("choose either --only-hints or --only-skips, not both")
+    if args.only_skips and not any(h["type"] == "skip" for h in hints):
+        raise RuntimeError("--only-skips needs at least one skip zone")
+    args.skips = scoring.skip_zones(hints)
     clips, curves = scoring.build_clips(feats, args.top, args.min, args.max, cfg["min_gap"], _weights(args.weights), extra,
-                                        hints=hints, only_hints=args.only_hints)
+                                        hints=hints, only_hints=args.only_hints, only_skips=args.only_skips)
     meta = {"source": str(src), "duration": info["duration"], **(meta_extra or {})}
     return clips, curves, meta
 
@@ -29,7 +34,7 @@ def _args(p):
     p.add_argument("--layout", choices=["tv", "blur", "crop", "smart"]); p.add_argument("--out")
     p.add_argument("--ai-rank", nargs="?", const="gemini", choices=["gemini", "nvidia"])
     p.add_argument("--cookies-from-browser"); p.add_argument("--chunk-minutes", type=float)
-    p.add_argument("--weights"); p.add_argument("--hints-file", help="JSON list of hints (times, ranges, skip zones)"); p.add_argument("--only-hints", action="store_true"); p.add_argument("--no-caption", action="store_true", help="no caption on the wall above the TV"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
+    p.add_argument("--weights"); p.add_argument("--hints-file", help="JSON list of hints (times, ranges, skip zones)"); p.add_argument("--only-hints", action="store_true"); p.add_argument("--only-skips", action="store_true", help="ignore time hints; find the action everywhere except the skip zones"); p.add_argument("--no-caption", action="store_true", help="no caption on the wall above the TV"); p.add_argument("--cpu-encode", action="store_true"); p.add_argument("--config")
 
 
 def _fill(args, cfg):
@@ -91,7 +96,7 @@ def cmd_run(a):
     if a.ai_rank:
         try:
             r = rankers.make(a.ai_rank, cfg["ranker"])
-            clips = rankers.apply(clips, r, src, cfg["ranker"]["delay_s"],
+            clips = rankers.apply(clips, r, src, cfg["ranker"]["delay_s"], skips=getattr(a, "skips", ()),
                                   budget=rankers.DailyBudget(Path(cfg["work_dir"]) / "gemini_usage.json", cfg["ranker"]["daily_limit"]) if a.ai_rank == "gemini" else None)
         except Exception as e:          # the tool must still finish without AI
             print(f"[rank] skipped: {e}")

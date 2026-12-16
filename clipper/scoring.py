@@ -132,11 +132,13 @@ def _avoid_skips(s, e, peak_t, zones, lo, total):
     return s, e
 
 
-def build_clips(feats, top=5, min_len=15.0, max_len=45.0, min_gap=20.0, weights=None, extra=0, hints=None, only_hints=False):
+def build_clips(feats, top=5, min_len=15.0, max_len=45.0, min_gap=20.0, weights=None, extra=0, hints=None, only_hints=False, only_skips=False):
     """Pick clips. Hints: points/ranges are always cut (hinted=True), skip zones are never cut, only_hints skips auto picks."""
     c = combine(feats, weights)
     sc = c["score"].copy(); total = len(sc) * BIN_S
     hints = normalize_hints(hints)
+    if only_skips:                                    # ignore time/range hints; keep just the skip zones
+        hints = [h for h in hints if h["type"] == "skip"]
     zones = [(h["from"], h["to"]) for h in hints if h["type"] == "skip"]
     for a, b in zones:
         sc[int(a / BIN_S):int(np.ceil(b / BIN_S)) + 1] = 0.0       # nothing in a skip zone can win
@@ -204,6 +206,10 @@ def build_clips(feats, top=5, min_len=15.0, max_len=45.0, min_gap=20.0, weights=
             used.append((s, e)); auto.append(make(s, e, pk, False))
     auto.sort(key=lambda x: -x["signal_score"])
     return hinted + auto[:max(0, top + extra - len(hinted))], c
+
+
+def skip_zones(hints):
+    return [(h["from"], h["to"]) for h in normalize_hints(hints) if h["type"] == "skip"]
 
 
 def select(clips, top):

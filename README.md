@@ -95,3 +95,5 @@ Captions on the wall can be turned off per job: the New job "Captions" toggle (o
 Hints are in video seconds. A time hint (`9:00 label`) or range (`9:00-9:40 label`) is always cut, even if the action score is low; the label becomes the
 caption and file name when the AI gave none. A skip zone (`skip 0:00-5:00`) is never cut and its seconds can't win a peak. "Only hints" cuts just the hints (it
 needs at least one). Hinted clips always count first toward `--top`; the rest of the slots are filled by score. On the CLI: `--hints-file hints.json`, `--only-hints`.
+"Only skips" ignores time/range hints and runs the normal search everywhere except your skip zones (needs at least one). It can't be combined with "Only hints".
+Skipped seconds never reach the AI: the frame sampler refuses any time inside a skip zone (`--only-skips` on the CLI).

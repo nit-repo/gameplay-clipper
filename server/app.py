@@ -52,6 +52,7 @@ class JobIn(BaseModel):
     ai_rank: str = Field("", pattern="^(|gemini|nvidia)$")
     hints: list[dict] = Field(default_factory=list, max_length=100)   # [{type, at|from+to, label}] in video seconds
     only_hints: bool = False
+    only_skips: bool = False                          # ignore hints; auto-find everywhere except the skip zones
     captions: bool = True                            # caption on the wall above the TV (TV layout + AI note only)
 
 
@@ -70,6 +71,8 @@ def _run(job_id: str, j: JobIn):
         cmd += ["--hints-file", str(hf)]
     if j.only_hints:
         cmd += ["--only-hints"]
+    if j.only_skips:
+        cmd += ["--only-skips"]
     job = JOBS[job_id]
     with RUN_SLOT:
         job.update(status="running", stage="starting")
@@ -109,6 +112,10 @@ def health():
 def create_job(j: JobIn):
     if j.only_hints and not any(h["type"] == "hint" for h in normalize_hints(j.hints)):
         raise HTTPException(400, "Only hints needs at least one hint (a time or a range)")
+    if j.only_hints and j.only_skips:
+        raise HTTPException(400, "Choose either Only hints or Only skips, not both")
+    if j.only_skips and not any(h["type"] == "skip" for h in normalize_hints(j.hints)):
+        raise HTTPException(400, "Only skips needs at least one skip zone")
     if j.ai_rank and not ai_available().get(j.ai_rank):
         raise HTTPException(400, f"{j.ai_rank.upper()}_API_KEY is not set on the server PC")
     jid = uuid.uuid4().hex[:10]

@@ -60,6 +60,9 @@ function addHint() { const v = $("#hintIn").value; if (!v.trim()) return; const 
 $("#hintAdd").onclick = addHint; $("#hintIn").addEventListener("keydown", e => { if (e.key === "Enter") addHint() });
 $$("[data-ex]").forEach(b => b.onclick = () => { $("#hintIn").value = b.dataset.ex; $("#hintIn").focus() });
 
+/* Only hints and Only skips exclude each other */
+$("#tgOnly").addEventListener("change", e => { if (e.target.checked) $("#tgSkips").checked = false });
+$("#tgSkips").addEventListener("change", e => { if (e.target.checked) $("#tgOnly").checked = false });
 /* ---------- new job + progress ---------- */
 const STAGES = [["download", "Download", "Fetching the 720p scoring copy"], ["score", "Score", "Finding the action moments"], ["ai", "AI rank", "Gemini rates the best candidates"], ["render", "Render", "Cutting vertical clips"]];
 function stageState(job, ai) {
@@ -91,7 +94,7 @@ $("#run").addEventListener("click", async () => {
   $("#newErr").textContent = ""; const u = $("#url").value.trim(); if (!/^https?:\/\//i.test(u)) { $("#newErr").textContent = "Paste a full video link starting with https://"; return }
   if (!S.ok && !(await connect())) { $("#newErr").textContent = "Not connected to your PC. Open History → Connection."; return }
   const ai = $("#tgAi").checked && !$("#tgAi").disabled, layout = $("#tgTv").checked ? "tv" : (ls.get("alt", "blur"));
-  await startJob({ url: u, top: 5, min_len: 15, max_len: 45, layout, ai_rank: ai ? "gemini" : "", hints: S.hints, only_hints: $("#tgOnly").checked, captions: $("#tgCap").checked }, ai)
+  await startJob({ url: u, top: 5, min_len: 15, max_len: 45, layout, ai_rank: ai ? "gemini" : "", hints: S.hints, only_hints: $("#tgOnly").checked, only_skips: $("#tgSkips").checked, captions: $("#tgCap").checked }, ai)
 });
 async function startJob(body, ai) {
   try { const j = await call("/api/jobs", { method: "POST", body: JSON.stringify(body) }); S.jobId = j.id; ls.set("job", j.id); S.job = j; S.jobAi = !!ai; S.jobTop = body.top; ls.set("jobAi", S.jobAi); paintRunbar(); poll(); go("job") }

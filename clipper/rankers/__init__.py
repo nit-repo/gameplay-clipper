@@ -16,10 +16,13 @@ def make(provider: str, cfg: dict) -> Ranker:
     raise ValueError(f"unknown ranker {provider!r}")
 
 
-def sample_frames(path, start, end, n=4, width=512) -> list[bytes]:
+def sample_frames(path, start, end, n=4, width=512, skips=()) -> list[bytes]:
+    """Frames for the AI. Times inside a skip zone are never sampled."""
     out = []
     for i in range(n):
         t = start + (end - start) * (i + 0.5) / n
+        if any(a <= t <= b for a, b in skips):
+            continue
         r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
                             "-vf", f"scale={width}:-2", "-f", "mjpeg", "-"], capture_output=True)
         if r.stdout:
@@ -27,7 +30,7 @@ def sample_frames(path, start, end, n=4, width=512) -> list[bytes]:
     return out
 
 
-def apply(clips, ranker: Ranker, source, delay_s=7.0, sleep=time.sleep, progress=print, budget=None, max_fail=2):
+def apply(clips, ranker: Ranker, source, delay_s=7.0, sleep=time.sleep, progress=print, budget=None, max_fail=2, skips=()):
     """Blend final = 0.7*signal + 0.3*AI. Failures leave a clip's signal score untouched."""
     top = max((c["signal_score"] for c in clips), default=0) or 1.0   # 0..1 so it blends with the 1-10 AI score
     fails = 0
@@ -41,7 +44,7 @@ def apply(clips, ranker: Ranker, source, delay_s=7.0, sleep=time.sleep, progress
         else:
             progress(f"AI ranking {i + 1}/{len(clips)}")
             try:
-                frames = sample_frames(source, c["start"], c["end"])
+                frames = sample_frames(source, c["start"], c["end"], skips=skips)
                 res = ranker.rank(frames) if frames else None
             except Exception:
                 res = None
