@@ -20,8 +20,8 @@ DEFAULTS = {
     "cpu_encode": False,
     "cookies_from_browser": "",
     "weights": {"video": 0.6, "audio": 0.4},
-    "ranker": {"provider": "", "candidates": 15, "gemini_model": "gemini-2.5-flash-lite",
-               "nvidia_model": "meta/llama-3.2-11b-vision-instruct", "delay_s": 4.0},
+    "ranker": {"provider": "", "candidates": 10, "daily_limit": 18, "gemini_model": "gemini-2.5-flash-lite",
+               "nvidia_model": "meta/llama-3.2-11b-vision-instruct", "delay_s": 7.0},
 }
 
 

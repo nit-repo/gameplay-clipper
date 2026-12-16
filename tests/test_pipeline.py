@@ -84,3 +84,21 @@ def test_blend_is_normalised_and_reorders(monkeypatch):
     monkeypatch.setattr(rankers, "sample_frames", lambda s, a, b, *k, **kw: [b"b"] if a == 9 else [b"a"])
     out = rankers.apply(clips, R(), "x", sleep=lambda s: None, progress=lambda m: None)
     assert out[0]["id"] == "b" and out[0]["final_score"] <= 1.0
+
+
+def test_budget_and_circuit_breaker(tmp_path, monkeypatch):
+    import datetime as dt
+    from clipper.rankers.budget import DailyBudget
+    t = [dt.datetime(2026, 1, 1, 12, tzinfo=dt.timezone.utc)]
+    b = DailyBudget(tmp_path / "u.json", 2, now=lambda: t[0])
+    assert b.take() and b.take() and not b.take() and b.left() == 0
+    t[0] += dt.timedelta(days=1)
+    assert b.left() == 2                                  # new day resets
+    class Fail:
+        calls = 0
+        def rank(self, f): Fail.calls += 1; return None
+    monkeypatch.setattr(rankers, "sample_frames", lambda *a, **k: [b"x"])
+    clips = [{"start": i, "end": i + 5, "signal_score": .1} for i in range(5)]
+    rankers.apply(clips, Fail(), "x", sleep=lambda s: None, progress=lambda m: None)
+    assert Fail.calls == 2                                # stops after 2 consecutive failures
+    assert all("final_score" in c for c in clips)

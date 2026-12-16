@@ -79,7 +79,11 @@ def ai_available() -> dict:
 @app.get("/api/config", dependencies=[Depends(auth)])
 def config():
     """Which AI rankers have a key on this PC (never the key itself)."""
-    return {"ai": ai_available()}
+    from clipper import config as cc
+    from clipper.rankers import DailyBudget
+    cfg = cc.load()
+    left = DailyBudget(Path(cfg["work_dir"]) / "gemini_usage.json", cfg["ranker"]["daily_limit"]).left()
+    return {"ai": ai_available(), "gemini_left_today": left, "gemini_candidates": cfg["ranker"]["candidates"]}
 
 
 @app.get("/api/health")

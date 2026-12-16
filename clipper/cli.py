@@ -85,7 +85,8 @@ def cmd_run(a):
     if a.ai_rank:
         try:
             r = rankers.make(a.ai_rank, cfg["ranker"])
-            clips = rankers.apply(clips, r, src, cfg["ranker"]["delay_s"])
+            clips = rankers.apply(clips, r, src, cfg["ranker"]["delay_s"],
+                                  budget=rankers.DailyBudget(Path(cfg["work_dir"]) / "gemini_usage.json", cfg["ranker"]["daily_limit"]) if a.ai_rank == "gemini" else None)
         except Exception as e:          # the tool must still finish without AI
             print(f"[rank] skipped: {e}")
     clips = clips[:a.top]
