@@ -11,6 +11,8 @@
 <meta name="apple-mobile-web-app-title" content="TheAIcut">
 <link rel="stylesheet" href="styles.css">
 </head><body>
+<a class="skip" href="#main">Skip to main content</a>
+<div id="srLive" class="sr" aria-live="polite"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></symbol>
 <symbol id="i-job" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -25,52 +27,55 @@
 <symbol id="i-trim" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 18M8 15.5L20 6" stroke-linecap="round"/></symbol>
 <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4h-4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 14l6-6 6 6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-dn" viewBox="0 0 24 24"><path d="M6 10l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>
 
 <div class="app">
   <aside class="side">
-    <img class="brand-lg" src="assets/logo.webp" alt="TheAIcut" width="200">
+    <img class="brand-lg" src="assets/logo.webp" alt="TheAIcut" width="720" height="561" fetchpriority="high" translate="no">
     <nav class="nav" aria-label="Main">
       <span class="pill" aria-hidden="true"></span>
-      <button data-tab="new" class="on"><svg class="ic"><use href="#i-new"/></svg><span>New job</span></button>
-      <button data-tab="job"><svg class="ic"><use href="#i-job"/></svg><span>Job</span></button>
-      <button data-tab="clips"><svg class="ic"><use href="#i-clips"/></svg><span>Clips</span></button>
-      <button data-tab="time"><svg class="ic"><use href="#i-time"/></svg><span>Timeline</span></button>
-      <button data-tab="more"><svg class="ic"><use href="#i-more"/></svg><span>History</span></button>
+      <button data-tab="new" class="on"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-new"/></svg><span>New Job</span></button>
+      <button data-tab="job"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-job"/></svg><span>Job</span></button>
+      <button data-tab="clips"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-clips"/></svg><span>Clips</span></button>
+      <button data-tab="time"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-time"/></svg><span>Timeline</span></button>
+      <button data-tab="more"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-more"/></svg><span>History</span></button>
     </nav>
     <div class="conn"><i class="dot" id="dot"></i><span id="connTxt">Not connected</span></div>
   </aside>
 
-  <header class="topbar"><img src="assets/logo.webp" alt="TheAIcut" height="30"><div class="conn"><i class="dot" id="dot2"></i></div></header>
+  <header class="topbar"><img src="assets/logo.webp" alt="TheAIcut" width="46" height="36" translate="no"><div class="conn"><i class="dot" id="dot2"></i></div></header>
 
-  <main class="main">
+  <main class="main" id="main" tabindex="-1">
     <section id="s-new" class="screen on">
-      <div class="hero"><img src="assets/logo.webp" alt="TheAIcut" class="hero-logo"><p class="sub">Paste a gameplay video. We find the action and cut vertical clips.</p></div>
+      <h1 class="sr">New Job</h1>
+      <div class="hero"><img src="assets/logo.webp" alt="TheAIcut" class="hero-logo" width="720" height="561" fetchpriority="high"><p class="sub">Paste a gameplay video. We find the action and cut vertical clips.</p></div>
       <div id="banner" class="banner" hidden>Not connected to your PC. <button class="link" data-go="more">Open settings</button></div>
       <div class="card">
         <label class="lbl" for="url">YouTube URL</label>
-        <input id="url" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" autocomplete="off">
+        <input id="url" name="video-url" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" autocomplete="off" spellcheck="false">
         <label class="lbl" for="hintIn">Hints</label>
-        <div class="hintrow"><input id="hintIn" placeholder="9:00 Jason shootout   ·   skip 0:00-5:00" autocomplete="off"><button class="btn ghost" id="hintAdd">Add</button></div>
+        <div class="hintrow"><input id="hintIn" name="hint" placeholder="9:00 Jason shootout  ·  skip 0:00-5:00…" autocomplete="off" spellcheck="false"><button class="btn ghost" id="hintAdd">Add</button></div>
         <div class="chips" id="chips"></div>
         <div class="chips ex" id="ex"><button class="chip ghost" data-ex="9:00 Jason shootout">9:00 Jason shootout</button><button class="chip ghost" data-ex="skip 0:00-5:00">skip 0:00-5:00</button></div>
         <p class="note" id="hintNote">A hint is always cut. A skip zone is never cut. “Only hints” cuts just your hints.</p>
         <div class="toggles">
-          <label class="tg"><span><b>TV layout</b><small>Gameplay on the TV in your room</small></span><input type="checkbox" id="tgTv" checked><i class="sw"></i></label>
-          <label class="tg"><span><b>AI ranker</b><small id="aiSub">Gemini</small></span><input type="checkbox" id="tgAi"><i class="sw"></i></label>
-          <label class="tg"><span><b>Captions</b><small>AI note on the wall above the TV (needs AI ranker)</small></span><input type="checkbox" id="tgCap" checked><i class="sw"></i></label>
-          <label class="tg"><span><b>Require 1080p</b><small>Skip a clip rather than render it from the 720p copy</small></span><input type="checkbox" id="tgReq"><i class="sw"></i></label>
-          <label class="tg"><span><b>Only hints</b><small>Only cut the moments you marked</small></span><input type="checkbox" id="tgOnly"><i class="sw"></i></label>
-          <label class="tg"><span><b>Only skips</b><small>Ignore hints. Find the action everywhere except your skip zones. Skipped parts are never sent to the AI.</small></span><input type="checkbox" id="tgSkips"><i class="sw"></i></label>
+          <label class="tg"><span><b>TV Layout</b><small>Gameplay on the TV in your room</small></span><input type="checkbox" role="switch" id="tgTv" checked><i class="sw"></i></label>
+          <label class="tg"><span><b>AI Ranker</b><small id="aiSub">Gemini</small></span><input type="checkbox" role="switch" id="tgAi"><i class="sw"></i></label>
+          <label class="tg"><span><b>Captions</b><small>AI note on the wall above the TV (needs AI ranker)</small></span><input type="checkbox" role="switch" id="tgCap" checked><i class="sw"></i></label>
+          <label class="tg"><span><b>Require 1080p</b><small>Skip a clip rather than render it from the 720p copy</small></span><input type="checkbox" role="switch" id="tgReq"><i class="sw"></i></label>
+          <label class="tg"><span><b>Only Hints</b><small>Only cut the moments you marked</small></span><input type="checkbox" role="switch" id="tgOnly"><i class="sw"></i></label>
+          <label class="tg"><span><b>Only Skips</b><small>Ignore hints. Find the action everywhere except your skip zones. Skipped parts are never sent to the AI.</small></span><input type="checkbox" role="switch" id="tgSkips"><i class="sw"></i></label>
         </div>
-        <div class="runbar" id="runbar"><button id="run" class="run"><span class="rb-label">Run</span><span class="rb-fill"></span><span class="rb-txt"></span></button></div>
+        <div class="runbar" id="runbar" aria-live="polite"><button id="run" class="run"><span class="rb-label">Run</span><span class="rb-fill"></span><span class="rb-txt"></span></button></div>
         <p class="err" id="newErr" role="alert"></p>
       </div>
     </section>
 
     <section id="s-job" class="screen">
-      <div class="jobhead"><img src="assets/logo.webp" alt="" class="job-logo"><div><h1 id="jobTitle">No job yet</h1><p class="sub" id="jobSub">Start one from New job.</p></div></div>
+      <div class="jobhead"><img src="assets/logo.webp" alt="" class="job-logo" width="720" height="561"><div><h1 id="jobTitle">No job yet</h1><p class="sub" id="jobSub">Start one from New job.</p></div></div>
       <ol class="stages" id="stages"></ol>
       <details class="log"><summary>Server log</summary><pre id="logPre"></pre></details>
       <h2 class="h2">Clips</h2><div class="grid" id="jobGrid"></div>
@@ -79,8 +84,8 @@
     <section id="s-clips" class="screen">
       <div class="bar"><h1>Clips</h1>
         <div class="tools">
-          <div class="search" id="search"><button class="icb" id="searchBtn" aria-label="Search clips"><svg class="ic"><use href="#i-search"/></svg></button><input id="searchIn" placeholder="Filter by note…" aria-label="Filter clips"></div>
-          <button class="icb" id="favOnly" aria-label="Favourites only" aria-pressed="false"><svg class="ic heart"><use href="#i-heart"/></svg></button>
+          <div class="search" id="search"><button class="icb" id="searchBtn" aria-label="Search clips"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-search"/></svg></button><input id="searchIn" placeholder="Filter by note…" aria-label="Filter clips"></div>
+          <button class="icb" id="favOnly" aria-label="Favourites only" aria-pressed="false"><svg aria-hidden="true" focusable="false" class="ic heart"><use href="#i-heart"/></svg></button>
           <select id="runSel" aria-label="Run"></select>
         </div></div>
       <div class="grid" id="clipGrid"></div><p class="empty" id="clipEmpty" hidden></p>
@@ -88,50 +93,52 @@
 
     <section id="s-time" class="screen">
       <div class="bar"><h1>Timeline</h1><div class="tools"><select id="runSel2" aria-label="Run"></select></div></div>
-      <div class="seg" id="mode"><span class="segpill"></span><button data-m="hint" class="on">Hint</button><button data-m="skip">Skip zone</button></div>
-      <label class="tg mini" id="markWrap"><span><b>Mark mode</b><small>Off = swipe the strip</small></span><input type="checkbox" id="markTg"><i class="sw"></i></label>
+      <div class="seg" id="mode"><span class="segpill"></span><button data-m="hint" class="on">Hint</button><button data-m="skip">Skip Zone</button></div>
+      <label class="tg mini" id="markWrap"><span><b>Mark Mode</b><small>Off = swipe the strip</small></span><input type="checkbox" role="switch" id="markTg"><i class="sw"></i></label>
       <div class="strip" id="strip"><div class="strip-in" id="stripIn"></div></div>
       <p class="note">Tap to add a hint. Drag to mark a range (or a skip zone). Peaks are the clips found in this run.</p>
+      <div class="hintrow tl-add"><input id="tlIn" name="timeline-hint" placeholder="Add by time: 9:00 label, 9:00-9:40, skip 0:00-5:00…" autocomplete="off" spellcheck="false" aria-label="Add a hint by typing"><button class="btn ghost" id="tlAdd">Add</button></div>
       <div class="hlist" id="hlist"></div>
     </section>
 
     <section id="s-more" class="screen">
-      <div class="bar"><h1>History &amp; settings</h1></div>
-      <h2 class="h2">Past runs</h2><div class="hist" id="hist"></div>
-      <h2 class="h2">Recent jobs</h2><div class="hist" id="jobs"></div>
+      <div class="bar"><h1>History &amp; Settings</h1></div>
+      <h2 class="h2">Past Runs</h2><div class="hist" id="hist"></div>
+      <h2 class="h2">Recent Jobs</h2><div class="hist" id="jobs"></div>
       <h2 class="h2">Layout</h2>
       <div class="layouts" id="layouts">
         <button data-l="tv"><i class="lp tv"></i><b>TV</b></button><button data-l="blur"><i class="lp blur"></i><b>Blur</b></button><button data-l="crop"><i class="lp crop"></i><b>Crop</b></button>
       </div>
-      <h2 class="h2">Background image <span class="soon">needs backend</span></h2>
-      <div class="bgrow"><img src="assets/room-thumb.jpg" alt="Current room" width="64"><div><b>vi_tv_background.jpg</b><small>Current room. Changing it is set on your PC in clipper.toml.</small></div></div>
-      <h2 class="h2">Caption style <span class="soon">preview only</span></h2>
+      <h2 class="h2">Background Image <span class="soon">needs backend</span></h2>
+      <div class="bgrow"><img src="assets/room-thumb.jpg" alt="Current room" width="64" height="139" loading="lazy"><div><b>vi_tv_background.jpg</b><small>Current room. Changing it is set on your PC in clipper.toml.</small></div></div>
+      <h2 class="h2">Caption Style <span class="soon">preview only</span></h2>
       <div class="capprev"><div class="cap" id="capDemo">Huge six over long on</div></div>
       <div class="seg2" id="capColor"><button data-c="off">Off</button><button data-c="white" class="on">White</button><button data-c="pink">Pink</button><button data-c="cyan">Cyan</button></div>
       <h2 class="h2">Connection</h2>
       <div class="card">
-        <label class="lbl" for="api">Backend URL</label><input id="api" placeholder="https://your-name.ngrok-free.dev" autocomplete="off">
-        <label class="lbl" for="tok">Access token</label><input id="tok" type="password" autocomplete="off">
-        <button class="btn" id="save">Save &amp; test</button><p class="note" id="connNote"></p>
+        <label class="lbl" for="api">Backend URL</label><input id="api" name="backend-url" type="url" inputmode="url" placeholder="https://your-name.ngrok-free.dev" autocomplete="off" spellcheck="false">
+        <label class="lbl" for="tok">Access token</label><input id="tok" name="access-token" type="password" autocomplete="off" spellcheck="false">
+        <button class="btn" id="save">Save &amp; Test</button><p class="note" id="connNote" aria-live="polite"></p>
       </div>
     </section>
   </main>
 
   <nav class="nav bottom" id="navB" aria-label="Main">
     <span class="pill" aria-hidden="true"></span>
-    <button data-tab="new" class="on"><svg class="ic"><use href="#i-new"/></svg><span>New</span></button>
-    <button data-tab="job"><svg class="ic"><use href="#i-job"/></svg><span>Job</span></button>
-    <button data-tab="clips"><svg class="ic"><use href="#i-clips"/></svg><span>Clips</span></button>
-    <button data-tab="time"><svg class="ic"><use href="#i-time"/></svg><span>Timeline</span></button>
-    <button data-tab="more"><svg class="ic"><use href="#i-more"/></svg><span>More</span></button>
+    <button data-tab="new" class="on"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-new"/></svg><span>New</span></button>
+    <button data-tab="job"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-job"/></svg><span>Job</span></button>
+    <button data-tab="clips"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-clips"/></svg><span>Clips</span></button>
+    <button data-tab="time"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-time"/></svg><span>Timeline</span></button>
+    <button data-tab="more"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-more"/></svg><span>More</span></button>
   </nav>
 </div>
 
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="sheet" class="sheet" hidden><div class="sheet-in"><h3>Trim clip</h3><div id="trimBody"></div><div class="row2"><button class="btn ghost" id="trimClose">Close</button><button class="btn" disabled>Apply <span class="soon">needs backend</span></button></div></div></div>
-<div id="player" class="player" hidden><div class="pv"><video id="pvVid" playsinline loop></video></div>
-  <div class="pbar"><button class="icb" id="pClose" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button><span id="pCount"></span><span class="sp"></span>
-  <button class="icb" id="pFav" aria-label="Favourite"><svg class="ic heart"><use href="#i-heart"/></svg></button><button class="icb" id="pExp" aria-label="Export"><svg class="ic"><use href="#i-down"/></svg></button></div>
+<div id="player" class="player" hidden><div class="pv"><video id="pvVid" playsinline loop aria-label="Clip preview"></video></div>
+  <div class="pbar"><button class="icb" id="pClose" aria-label="Close"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-x"/></svg></button><span id="pCount"></span><span class="sp"></span>
+  <button class="icb" id="pPrev" aria-label="Previous clip"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-up"/></svg></button><button class="icb" id="pNext" aria-label="Next clip"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-dn"/></svg></button>
+  <button class="icb" id="pFav" aria-label="Favourite"><svg aria-hidden="true" focusable="false" class="ic heart"><use href="#i-heart"/></svg></button><button class="icb" id="pExp" aria-label="Export"><svg aria-hidden="true" focusable="false" class="ic"><use href="#i-down"/></svg></button></div>
   <div class="pcap" id="pCap"></div></div>
 <div id="toast" class="toast" role="status"></div>
 <script src="app.js"></script>
